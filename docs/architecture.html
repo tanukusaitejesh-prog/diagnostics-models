@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostics platform architecture</title>
+<meta name="claude:search" content="A full system architecture diagram for a multi-model diagnostics platform: users, web app, API gateway, platform API, PostgreSQL, object storage and a job queue, a Kubernetes inference cluster with one service per model, and MLOps and monitoring underneath. Further figures compare running the same services on a laptop and on Kubernetes, and size a laptop edition by memory. Dark cards with green dots for built parts, request paths and a build order. Also called a system design diagram or reference architecture.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#050505;--card:#1c1c1c;--edge:#2f2f2f;--ink:#efefef;--mute:#a4a4a4;--ok:#33a474}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,56px) max(4vw,16px)}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600;margin:48px 0 14px;color:#d6d6d6}
+p.lead{max-width:68ch;color:var(--mute);margin:0 0 28px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:clamp(16px,2.4vw,28px)}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--mute);font-size:14px;margin-bottom:14px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+.dash{width:22px;height:0;border-top:2px dashed #8c8c8c;flex:none}
+.scroll{overflow-x:auto}
+figure{margin:0}
+figure svg{display:block;width:100%;min-width:980px;height:auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px}
+svg text{font-family:Inter,"Segoe UI",system-ui,sans-serif}
+.bx{fill:#262626;stroke:#3c3c3c;stroke-width:1.2}
+.gr{fill:#202020;stroke:#3c3c3c;stroke-width:1.2}
+.px{fill:#2c2c2c;stroke:#454545;stroke-width:1.2}
+.pl{fill:none;stroke:#5a5a5a;stroke-width:1.2;stroke-dasharray:5 4}
+.cl{fill:none;stroke:#4a4a4a;stroke-width:1.4;stroke-dasharray:8 6}
+.sec{fill:none;stroke:var(--ok);stroke-width:1.4}
+.t{fill:var(--ink);font-size:15.5px;font-weight:600}
+.s{fill:var(--mute);font-size:13px}
+.p{fill:var(--ink);font-size:13px;font-weight:500}
+.g{fill:#cfcfcf;font-size:13px;font-weight:600}
+.l{fill:#9a9a9a;font-size:12px}
+.ln{fill:none;stroke:#7a7a7a;stroke-width:1.5}
+.ds{stroke-dasharray:5 4}
+.ok{fill:var(--ok)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.two h3{margin:0 0 4px;font-size:17px;font-weight:600}
+.two .when{color:var(--mute);font-size:14px;margin:0 0 12px}
+ol{margin:0;padding-left:22px}
+ol li{margin:0 0 8px}
+ol li::marker{color:var(--ok);font-weight:600}
+.rows{display:grid;gap:0}
+.row{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:6px 24px;padding:14px 0;border-top:1px solid var(--edge)}
+.row:first-child{border-top:0;padding-top:0}
+.row b{font-weight:600}
+.row span{color:#cfcfcf}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.step{border:1px solid var(--edge);border-radius:12px;padding:16px;background:#202020}
+.step b{display:block;font-size:17px;margin-bottom:6px}
+.step span{color:var(--mute);font-size:15px}
+.step.now{border-color:var(--ok)}
+.step.now b{color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin:20px 0 24px}
+.stat{border:1px solid var(--edge);border-radius:12px;padding:16px;background:#202020}
+.stat b{display:block;font-size:clamp(30px,4vw,40px);line-height:1.05;font-weight:700;margin-bottom:6px}
+.stat span{color:var(--mute);font-size:14px}
+.stat.m b{color:var(--ok)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}
+.col h3{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:17px;font-weight:600}
+.col ul{margin:0;padding-left:18px}
+.col li{margin:0 0 7px;color:#d2d2d2;font-size:15px}
+.ring{width:10px;height:10px;border-radius:50%;border:2px solid var(--ok);flex:none}
+.mem{display:grid}
+.mr{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) 84px;gap:14px;align-items:center;padding:6px 0;font-size:14px;color:#d2d2d2}
+.mr em{font-style:normal;color:var(--mute);text-align:right;white-space:nowrap}
+.trk{position:relative;height:10px;border-radius:5px;background:#2a2a2a}
+.trk i{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.trk .b{background:#8f8f8f}
+.trk .ms{background:var(--ok)}
+.trk .x{background:#8f8f8f;opacity:.35}
+.note{color:var(--mute);font-size:14px;margin:14px 0 0}
+@media(max-width:600px){.mr{grid-template-columns:minmax(0,1fr) 84px}.mr .trk{grid-column:1/-1;grid-row:2}}
+.bar{height:8px;border-radius:4px;background:#2a2a2a;margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Diagnostics platform architecture</h1>
+<p class="lead">The full design for the ASD, schizophrenia and depression models: every model is its own service behind one contract, light inputs get an answer in seconds, heavy ones go through a queue, and no child's name ever reaches a model. It runs on a laptop today and moves to Kubernetes without changing the models.</p>
+
+<section class="card">
+<div class="key"><span><i class="dot"></i>Built and tested today</span><span><i class="dash"></i>Planned model, or files that skip the platform API</span></div>
+<div class="scroll">
+<figure>
+<svg viewBox="0 0 1250 1290" role="img" aria-label="Diagnostics platform: users reach a web app and API gateway, a platform API stores cases in PostgreSQL, uploads in object storage and heavy jobs in a queue; a Kubernetes cluster runs preprocessing workers, one service per model and case fusion; a model registry, CI/CD, monitoring and retraining sit underneath."><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c8c8c"/></marker></defs><rect x="40" y="40" width="290" height="64" rx="10" class="bx"/><text x="185.0" y="67" class="t" text-anchor="middle">Clinicians &amp; researchers</text><text x="185.0" y="88" class="s" text-anchor="middle">Browser, single sign-on</text><rect x="475" y="40" width="290" height="64" rx="10" class="bx"/><text x="620.0" y="67" class="t" text-anchor="middle">Capture app</text><text x="620.0" y="88" class="s" text-anchor="middle">Phone browser: pose and voice</text><rect x="910" y="40" width="290" height="64" rx="10" class="bx"/><text x="1055.0" y="67" class="t" text-anchor="middle">Partner systems</text><text x="1055.0" y="88" class="s" text-anchor="middle">Hospitals and labs over REST</text><rect x="40" y="170" width="290" height="72" rx="10" class="bx"/><text x="185.0" y="197" class="t" text-anchor="middle">Web app</text><text x="185.0" y="218" class="s" text-anchor="middle">Catalogue · upload · results · admin</text><text x="185.0" y="236" class="s" text-anchor="middle">React (today: one HTML page)</text><circle cx="313" cy="187" r="5" class="ok"/><rect x="475" y="170" width="290" height="72" rx="10" class="bx"/><text x="620.0" y="197" class="t" text-anchor="middle">API gateway</text><text x="620.0" y="218" class="s" text-anchor="middle">TLS · rate limits · routing</text><text x="620.0" y="236" class="s" text-anchor="middle">nginx</text><rect x="910" y="170" width="290" height="72" rx="10" class="bx"/><text x="1055.0" y="197" class="t" text-anchor="middle">Identity provider</text><text x="1055.0" y="218" class="s" text-anchor="middle">Keycloak (OpenID Connect)</text><text x="1055.0" y="236" class="s" text-anchor="middle">SSO · roles · MFA</text><path d="M185,104 L185,168" class="ln" marker-end="url(#ah)"/><text x="195" y="141" class="l" text-anchor="start">opens</text><path d="M620,104 L620,168" class="ln" marker-end="url(#ah)"/><text x="630" y="141" class="l" text-anchor="start">HTTPS</text><path d="M1055,104 L1055,130 L720,130 L720,168" class="ln" marker-end="url(#ah)"/><text x="887" y="124" class="l" text-anchor="middle">REST + API key</text><path d="M330,206 L473,206" class="ln" marker-end="url(#ah)"/><text x="402" y="198" class="l" text-anchor="middle">API calls</text><path d="M765,206 L908,206" class="ln" marker-end="url(#ah)"/><text x="837" y="198" class="l" text-anchor="middle">checks token</text><rect x="320" y="300" width="600" height="104" rx="10" class="bx"/><text x="620.0" y="327" class="t" text-anchor="middle">Platform API</text><text x="620.0" y="348" class="s" text-anchor="middle">Spring Boot · sign-in and roles · cases and consent</text><text x="620.0" y="366" class="s" text-anchor="middle">job API · upload URLs · audit log · live results (SSE)</text><text x="620.0" y="384" class="s" text-anchor="middle">model catalogue from each service&#x27;s /hub/info</text><path d="M620,242 L620,298" class="ln" marker-end="url(#ah)"/><text x="630" y="275" class="l" text-anchor="start">/api</text><rect x="40" y="480" width="290" height="80" rx="10" class="bx"/><text x="185.0" y="507" class="t" text-anchor="middle">Object storage</text><text x="185.0" y="528" class="s" text-anchor="middle">S3 or MinIO</text><text x="185.0" y="546" class="s" text-anchor="middle">uploads: encrypted, auto-deleted</text><rect x="475" y="480" width="290" height="80" rx="10" class="bx"/><text x="620.0" y="507" class="t" text-anchor="middle">Job queue</text><text x="620.0" y="528" class="s" text-anchor="middle">RabbitMQ</text><text x="620.0" y="546" class="s" text-anchor="middle">heavy jobs · retries · dead letters</text><rect x="910" y="480" width="290" height="80" rx="10" class="bx"/><text x="1055.0" y="507" class="t" text-anchor="middle">PostgreSQL</text><text x="1055.0" y="528" class="s" text-anchor="middle">cases · jobs · results</text><text x="1055.0" y="546" class="s" text-anchor="middle">consent · audit log</text><path d="M320,352 L185,352 L185,478" class="ln" marker-end="url(#ah)"/><text x="195" y="430" class="l" text-anchor="start">signs upload URL</text><path d="M80,242 L80,478" class="ln ds" marker-end="url(#ah)"/><text x="90" y="296" class="l" text-anchor="start">files upload</text><text x="90" y="311" class="l" text-anchor="start">directly</text><path d="M620,404 L620,478" class="ln" marker-end="url(#ah)"/><text x="630" y="446" class="l" text-anchor="start">heavy jobs</text><path d="M920,352 L1055,352 L1055,478" class="ln" marker-end="url(#ah)"/><text x="1065" y="430" class="l" text-anchor="start">reads / writes</text><path d="M820,404 L820,658" class="ln" marker-end="url(#ah)"/><text x="830" y="584" class="l" text-anchor="start">direct call</text><text x="830" y="599" class="l" text-anchor="start">light inputs</text><rect x="20" y="620" width="1190" height="380" rx="16" class="cl"/><text x="40" y="986" class="t">Kubernetes cluster</text><rect x="40" y="670" width="270" height="140" rx="10" class="bx"/><text x="175.0" y="697" class="t" text-anchor="middle">Preprocessing workers</text><text x="175.0" y="718" class="s" text-anchor="middle">Video → pose (MediaPipe)</text><text x="175.0" y="736" class="s" text-anchor="middle">Audio → 16 kHz + transcript</text><text x="175.0" y="754" class="s" text-anchor="middle">Quality gate: frame rate,</text><circle cx="80.25" cy="749.5" r="4.5" class="ok"/><text x="175.0" y="772" class="s" text-anchor="middle">pose rate, resample to 60 fps</text><rect x="390" y="660" width="500" height="220" rx="12" class="gr"/><text x="640" y="686" class="t" text-anchor="middle">Model services</text><text x="640" y="706" class="s" text-anchor="middle">one deployment per model · same /health and /hub/info</text><text x="404" y="748" class="g">ASD</text><rect x="502" y="724" width="122" height="38" rx="8" class="px"/><text x="530" y="748" class="p">Gait · pace</text><circle cx="517" cy="743.5" r="4.5" class="ok"/><rect x="630" y="724" width="122" height="38" rx="8" class="px"/><text x="658" y="748" class="p">Gait · skeletal</text><circle cx="645" cy="743.5" r="4.5" class="ok"/><rect x="758" y="724" width="122" height="38" rx="8" class="pl"/><text x="772" y="748" class="s">MRI · planned</text><text x="404" y="798" class="g">Schizophrenia</text><rect x="502" y="774" width="122" height="38" rx="8" class="px"/><text x="530" y="798" class="p">SchizoEye</text><circle cx="517" cy="793.5" r="4.5" class="ok"/><rect x="630" y="774" width="122" height="38" rx="8" class="pl"/><text x="644" y="798" class="s">EEG · planned</text><text x="404" y="848" class="g">Depression</text><rect x="502" y="824" width="122" height="38" rx="8" class="px"/><text x="530" y="848" class="p">Speech fusion</text><circle cx="517" cy="843.5" r="4.5" class="ok"/><rect x="950" y="670" width="250" height="130" rx="10" class="bx"/><text x="1075.0" y="697" class="t" text-anchor="middle">Case fusion &amp; report</text><text x="1075.0" y="718" class="s" text-anchor="middle">joins clips and models</text><text x="1075.0" y="736" class="s" text-anchor="middle">per subject</text><text x="1075.0" y="754" class="s" text-anchor="middle">calibrated score + uncertainty</text><path d="M620,560 L620,600 L175,600 L175,668" class="ln" marker-end="url(#ah)"/><text x="400" y="592" class="l" text-anchor="middle">consume</text><path d="M80,560 L80,668" class="ln" marker-end="url(#ah)"/><text x="90" y="646" class="l" text-anchor="start">reads</text><path d="M310,740 L388,740" class="ln" marker-end="url(#ah)"/><text x="349" y="732" class="l" text-anchor="middle">clean input</text><path d="M890,740 L948,740" class="ln" marker-end="url(#ah)"/><text x="919" y="732" class="l" text-anchor="middle">scores</text><path d="M1070,670 L1070,562" class="ln" marker-end="url(#ah)"/><text x="1080" y="622" class="l" text-anchor="start">results</text><text x="470" y="975" class="s">Laptop: plain Python processes · Cloud: KEDA scales workers, GPU pool for MRI and video</text><rect x="40" y="1060" width="275" height="90" rx="10" class="bx"/><text x="177.5" y="1087" class="t" text-anchor="middle">Model registry</text><text x="177.5" y="1108" class="s" text-anchor="middle">MLflow: versions, metrics,</text><text x="177.5" y="1126" class="s" text-anchor="middle">model cards</text><rect x="335" y="1060" width="275" height="90" rx="10" class="bx"/><text x="472.5" y="1087" class="t" text-anchor="middle">CI/CD</text><text x="472.5" y="1108" class="s" text-anchor="middle">tests on known inputs,</text><text x="472.5" y="1126" class="s" text-anchor="middle">canary release</text><rect x="630" y="1060" width="275" height="90" rx="10" class="bx"/><text x="767.5" y="1087" class="t" text-anchor="middle">Monitoring</text><text x="767.5" y="1108" class="s" text-anchor="middle">Prometheus · Grafana · Loki</text><text x="767.5" y="1126" class="s" text-anchor="middle">latency, errors, input drift</text><rect x="925" y="1060" width="275" height="90" rx="10" class="bx"/><text x="1062.5" y="1087" class="t" text-anchor="middle">Retraining</text><text x="1062.5" y="1108" class="s" text-anchor="middle">confirmed labels → DVC</text><text x="1062.5" y="1126" class="s" text-anchor="middle">train → evaluate → register</text><path d="M175,1060 L175,1025 L440,1025 L440,882" class="ln" marker-end="url(#ah)"/><text x="307" y="1017" class="l" text-anchor="middle">versioned weights</text><path d="M472,1060 L472,1002" class="ln" marker-end="url(#ah)"/><text x="482" y="1036" class="l" text-anchor="start">deploys</text><path d="M767,1000 L767,1058" class="ln" marker-end="url(#ah)"/><text x="777" y="1036" class="l" text-anchor="start">metrics, logs</text><path d="M1200,520 L1228,520 L1228,1105 L1202,1105" class="ln" marker-end="url(#ah)"/><text x="1242" y="812" class="l" text-anchor="middle" transform="rotate(-90 1242 812)">confirmed labels</text><path d="M1062,1150 L1062,1180 L175,1180 L175,1152" class="ln" marker-end="url(#ah)"/><text x="620" y="1172" class="l" text-anchor="middle">registers a new version</text><rect x="40" y="1210" width="1160" height="60" rx="10" class="sec"/><text x="620" y="1235" class="t" text-anchor="middle">Security and privacy in every layer</text><text x="620" y="1256" class="s" text-anchor="middle">TLS · encryption at rest · pseudonymised IDs, names never reach a model · consent and retention · audit log · roles · secrets vault</text></svg>
+<figcaption>Arrows point the way a request or data moves. Uploads go from the browser straight to storage with a short-lived signed URL, so large videos never pass through the platform API.</figcaption>
+</figure>
+</div>
+</section>
+
+<h2>Laptop now, Kubernetes later</h2>
+<section class="card">
+<div class="scroll">
+<figure>
+<svg viewBox="0 0 1160 540" role="img" aria-label="The same four model services run two ways: on a laptop as plain Python processes on ports 8001 to 8004 reading weight folders, and later on Kubernetes as deployments of one to four pods behind an ingress, with a shared weights volume and a GPU pool."><defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c8c8c"/></marker></defs><rect x="10" y="10" width="560" height="520" rx="16" class="gr"/><text x="34" y="46" class="t" style="font-size:17px">Laptop · today</text><text x="34" y="68" class="s">One machine, CPU only, about 1.5 GB of RAM in total</text><text x="34" y="508" class="s">One start script · restart by hand · one request at a time per model</text><rect x="590" y="10" width="560" height="520" rx="16" class="gr"/><text x="614" y="46" class="t" style="font-size:17px">Server or cloud · later</text><text x="614" y="68" class="s">Kubernetes across several machines, for many users</text><text x="614" y="508" class="s">Probes restart failed pods · autoscaling adds copies · rolling updates</text><rect x="40" y="96" width="480" height="56" rx="10" class="bx"/><text x="280.0" y="123" class="t" text-anchor="middle">Browser + web page</text><text x="280.0" y="144" class="s" text-anchor="middle">static page, calls each model directly</text><circle cx="503" cy="113" r="5" class="ok"/><rect x="640" y="96" width="480" height="56" rx="10" class="bx"/><text x="880.0" y="123" class="t" text-anchor="middle">Ingress + gateway</text><text x="880.0" y="144" class="s" text-anchor="middle">nginx, 2 replicas, TLS, one address</text><rect x="40" y="200" width="230" height="70" rx="10" class="bx"/><text x="155.0" y="227" class="t" text-anchor="middle">Depression</text><text x="155.0" y="248" class="s" text-anchor="middle">python app.py · port 8001</text><circle cx="253" cy="217" r="5" class="ok"/><rect x="648" y="192" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="644" y="196" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="640" y="200" width="230" height="70" rx="10" class="bx"/><text x="755.0" y="227" class="t" text-anchor="middle">Depression</text><text x="755.0" y="248" class="s" text-anchor="middle">Deployment · 1–4 pods</text><rect x="290" y="200" width="230" height="70" rx="10" class="bx"/><text x="405.0" y="227" class="t" text-anchor="middle">SchizoEye</text><text x="405.0" y="248" class="s" text-anchor="middle">python app.py · port 8002</text><circle cx="503" cy="217" r="5" class="ok"/><rect x="898" y="192" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="894" y="196" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="890" y="200" width="230" height="70" rx="10" class="bx"/><text x="1005.0" y="227" class="t" text-anchor="middle">SchizoEye</text><text x="1005.0" y="248" class="s" text-anchor="middle">Deployment · 1–4 pods</text><rect x="40" y="290" width="230" height="70" rx="10" class="bx"/><text x="155.0" y="317" class="t" text-anchor="middle">Gait · pace</text><text x="155.0" y="338" class="s" text-anchor="middle">python app.py · port 8003</text><circle cx="253" cy="307" r="5" class="ok"/><rect x="648" y="282" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="644" y="286" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="640" y="290" width="230" height="70" rx="10" class="bx"/><text x="755.0" y="317" class="t" text-anchor="middle">Gait · pace</text><text x="755.0" y="338" class="s" text-anchor="middle">Deployment · 1–4 pods</text><rect x="290" y="290" width="230" height="70" rx="10" class="bx"/><text x="405.0" y="317" class="t" text-anchor="middle">Gait · skeletal</text><text x="405.0" y="338" class="s" text-anchor="middle">python app.py · port 8004</text><circle cx="503" cy="307" r="5" class="ok"/><rect x="898" y="282" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="894" y="286" width="230" height="70" rx="10" class="bx" style="opacity:.55"/><rect x="890" y="290" width="230" height="70" rx="10" class="bx"/><text x="1005.0" y="317" class="t" text-anchor="middle">Gait · skeletal</text><text x="1005.0" y="338" class="s" text-anchor="middle">Deployment · 1–4 pods</text><path d="M280,152 L280,178" class="ln" marker-end="url(#ah2)"/><path d="M155,178 L405,178" class="ln"/><path d="M155,178 L155,198" class="ln" marker-end="url(#ah2)"/><path d="M405,178 L405,198" class="ln" marker-end="url(#ah2)"/><text x="415" y="183" class="l">localhost:8001–8004</text><path d="M880,152 L880,178" class="ln" marker-end="url(#ah2)"/><path d="M755,178 L1005,178" class="ln"/><path d="M755,178 L755,192" class="ln" marker-end="url(#ah2)"/><path d="M1005,178 L1005,192" class="ln" marker-end="url(#ah2)"/><text x="1022" y="174" class="l">service names</text><rect x="40" y="410" width="480" height="56" rx="10" class="bx"/><text x="280.0" y="437" class="t" text-anchor="middle">Weights folders on disk</text><text x="280.0" y="458" class="s" text-anchor="middle">each model reads its own folder</text><path d="M280,410 L280,384" class="ln" marker-end="url(#ah2)"/><path d="M155,384 L405,384" class="ln"/><path d="M155,384 L155,362" class="ln" marker-end="url(#ah2)"/><path d="M405,384 L405,362" class="ln" marker-end="url(#ah2)"/><text x="415" y="400" class="l">read at start</text><rect x="640" y="410" width="230" height="56" rx="10" class="bx"/><text x="755.0" y="437" class="t" text-anchor="middle">Shared weights volume</text><text x="755.0" y="458" class="s" text-anchor="middle">read-only, mounted in each pod</text><path d="M755,410 L755,362" class="ln" marker-end="url(#ah2)"/><text x="765" y="392" class="l" text-anchor="start">mounted</text><rect x="890" y="410" width="230" height="56" rx="10" class="pl"/><text x="1005" y="437" class="t" text-anchor="middle">GPU node pool</text><text x="1005" y="456" class="s" text-anchor="middle">MRI and video workers</text><rect x="534" y="262" width="92" height="36" rx="18" class="sec" style="fill:#1c1c1c"/><text x="580" y="285" class="p" text-anchor="middle">same code</text></svg>
+<figcaption>The models do not change between the two. They are the same app.py files with the same /health, /livez and /hub/info endpoints, and Kubernetes uses those endpoints as its readiness and liveness checks. The Kubernetes setup is already written in deploy/k8s.yaml; it has not been run on a cluster yet.</figcaption>
+</figure>
+</div>
+</section>
+
+<h2>Laptop edition</h2>
+<section class="card">
+<p class="lead" style="margin-bottom:0">A laptop with a 6-core CPU, 16 GB of RAM and no GPU runs every feature in the diagram. What stays in the cloud is scale: extra copies under load, GPUs and several machines.</p>
+<div class="stats">
+<div class="stat m"><b>1.5 GB</b><span>RAM for the four models, measured on the laptop</span></div>
+<div class="stat"><b>4–5 GB</b><span>RAM with everything running idle, Docker included</span></div>
+<div class="stat"><b>10–15 GB</b><span>disk for the container images, with CPU-only PyTorch</span></div>
+</div>
+<div class="cols">
+<div class="col"><h3><i class="dot"></i>Runs well</h3><ul>
+<li>Web app, API gateway and platform API</li>
+<li>PostgreSQL, object storage and the job queue</li>
+<li>The four models, the quality gate and case fusion</li>
+<li>Model registry and monitoring</li>
+<li>All of the security and privacy layer</li>
+</ul></div>
+<div class="col"><h3><i class="ring"></i>Runs, but slower</h3><ul>
+<li>Video to pose: tens of seconds a clip, as a queued job</li>
+<li>Audio to transcript with a small Whisper model, queued</li>
+<li>MRI: minutes a scan on a CPU; EEG runs fine</li>
+<li>Keycloak is heavy; simple logins in the platform API are enough here</li>
+<li>Retraining the small models (SchizoEye, skeletal classifiers)</li>
+</ul></div>
+<div class="col"><h3><i class="dash"></i>Stays off the laptop</h3><ul>
+<li>Autoscaling (KEDA) and extra copies of a model</li>
+<li>The GPU pool</li>
+<li>Kubernetes across machines; one node works only as a demo</li>
+<li>CI/CD, which runs free on GitHub Actions</li>
+<li>Retraining PACE and BERT, which belongs on Colab</li>
+</ul></div>
+</div>
+<h3 style="margin:28px 0 8px;font-size:17px;font-weight:600">Memory</h3>
+<div class="mem"><div class="mr"><span>The four models, measured</span><div class="trk"><i class="ms" style="width:75.0%"></i></div><em>1.5 GB</em></div><div class="mr"><span>Kubernetes, single node (optional)</span><div class="trk"><i class="b" style="width:50.0%"></i><i class="x" style="left:50.0%;width:50.0%"></i></div><em>1–2 GB</em></div><div class="mr"><span>Docker&#x27;s Linux VM</span><div class="trk"><i class="b" style="width:25.0%"></i><i class="x" style="left:25.0%;width:25.0%"></i></div><em>0.5–1 GB</em></div><div class="mr"><span>Transcripts, while running</span><div class="trk"><i class="b" style="width:25.0%"></i><i class="x" style="left:25.0%;width:25.0%"></i></div><em>0.5–1 GB</em></div><div class="mr"><span>Sign-in (Keycloak)</span><div class="trk"><i class="b" style="width:25.0%"></i><i class="x" style="left:25.0%;width:10.0%"></i></div><em>0.5–0.7 GB</em></div><div class="mr"><span>Monitoring</span><div class="trk"><i class="b" style="width:15.0%"></i><i class="x" style="left:15.0%;width:15.0%"></i></div><em>0.3–0.6 GB</em></div><div class="mr"><span>Platform API</span><div class="trk"><i class="b" style="width:15.0%"></i><i class="x" style="left:15.0%;width:10.0%"></i></div><em>0.3–0.5 GB</em></div><div class="mr"><span>Video → pose, while running</span><div class="trk"><i class="b" style="width:15.0%"></i><i class="x" style="left:15.0%;width:10.0%"></i></div><em>0.3–0.5 GB</em></div><div class="mr"><span>Model registry (MLflow)</span><div class="trk"><i class="b" style="width:10.0%"></i></div><em>0.2 GB</em></div><div class="mr"><span>PostgreSQL</span><div class="trk"><i class="b" style="width:5.0%"></i><i class="x" style="left:5.0%;width:5.0%"></i></div><em>0.1–0.2 GB</em></div><div class="mr"><span>Object storage (MinIO)</span><div class="trk"><i class="b" style="width:5.0%"></i><i class="x" style="left:5.0%;width:5.0%"></i></div><em>0.1–0.2 GB</em></div><div class="mr"><span>Job queue (RabbitMQ)</span><div class="trk"><i class="b" style="width:5.0%"></i><i class="x" style="left:5.0%;width:5.0%"></i></div><em>0.1–0.2 GB</em></div><div class="mr"><span>API gateway (nginx)</span><div class="trk"><i class="b" style="width:1.0%"></i></div><em>0.02 GB</em></div></div>
+<p class="note">Only the models' figure is measured. The others are typical sizes for small setups; the light part of each bar is the range. Close other apps before running everything at once.</p>
+</section>
+
+<h2>How a request moves</h2>
+<div class="two">
+<section class="card">
+<h3>Fast path</h3>
+<p class="when">Pose arrays, capture files, eye-tracking features, short audio</p>
+<ol>
+<li>The web app asks the platform API for an upload URL and sends the file straight to storage.</li>
+<li>The platform API calls the model service directly and gets an answer in seconds.</li>
+<li>The result and an audit entry go to PostgreSQL, and the page shows the result at once.</li>
+</ol>
+</section>
+<section class="card">
+<h3>Queued path</h3>
+<p class="when">Walking videos, MRI, EEG, long recordings</p>
+<ol>
+<li>The platform API puts a job on the queue and returns a job id straight away.</li>
+<li>A worker extracts pose or audio, runs the quality gate, then calls the model.</li>
+<li>Case fusion combines the scores and saves the result, and the page updates live.</li>
+</ol>
+</section>
+</div>
+
+<h2>What each part shows</h2>
+<section class="card rows">
+<div class="row"><b>Backend engineering</b><span>Platform API with sign-in, roles, cases and consent, a job API, signed uploads, an audit log and live results.</span></div>
+<div class="row"><b>System design</b><span>A fast path and a queued path, one deployment per model behind the same contract, and storage split by purpose: records, files and jobs.</span></div>
+<div class="row"><b>DevOps and cloud</b><span>The same services run as plain processes on a laptop or as Kubernetes deployments with health probes, queue-based autoscaling and a GPU pool; plus CI/CD with canary releases, and Prometheus, Grafana and Loki.</span></div>
+<div class="row"><b>ML engineering and MLOps</b><span>A quality gate on every input, a model registry with model cards, input-drift monitoring and retraining from clinician-confirmed labels.</span></div>
+<div class="row"><b>Privacy</b><span>Pseudonymised IDs, consent and retention rules, encryption in transit and at rest, and a full audit trail.</span></div>
+</section>
+
+<h2>Build order</h2>
+<div class="steps">
+<div class="step now"><b>Now</b><span>Four model services, the web page, and the frame-rate quality gate for gait.</span><div class="bar"><i style="width:100%"></i></div></div>
+<div class="step"><b>Next</b><span>Platform API, PostgreSQL, sign-in and the audit log.</span><div class="bar"><i style="width:0"></i></div></div>
+<div class="step"><b>Then</b><span>Signed uploads, the job queue and workers, video to pose, case fusion.</span><div class="bar"><i style="width:0"></i></div></div>
+<div class="step"><b>Later</b><span>Move to Kubernetes on a server, then the model registry, CI/CD, monitoring, MRI and EEG.</span><div class="bar"><i style="width:0"></i></div></div>
+</div>
+</main>
+</body>
+</html>

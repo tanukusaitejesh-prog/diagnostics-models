@@ -1,0 +1,38 @@
+# One Python environment for all five model servers. Python 3.12, CPU only.
+# setup.ps1 installs this into <runtime>\venv. These are the versions the models were tested with.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# PyTorch (CPU builds): depression, gait-pace, gait-skeletal
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
+
+# Numerics. scikit-learn must stay 1.6.1: the depression and gait-skeletal pickles were saved with it.
+numpy==2.5.2
+scipy==1.16.3
+scikit-learn==1.6.1
+pandas==2.3.3
+joblib==1.5.2
+
+# Models stored inside the pickles (SchizoEye, gait-skeletal)
+xgboost==3.3.0
+lightgbm==4.6.0
+catboost==1.2.10
+interpret-core==0.7.8
+
+# Depression: Bio_ClinicalBERT text model, sentiment, audio files
+transformers==4.56.2
+vaderSentiment==3.3.2
+soundfile==0.12.1
+
+# Gait-pace: pose extraction from video, plots
+mediapipe==0.10.14
+opencv-contrib-python==4.11.0.86
+matplotlib==3.10.7
+PyYAML==6.0.3
+tqdm==4.67.1
+
+# Web servers
+fastapi==0.116.1
+uvicorn==0.35.0
+pydantic==2.11.4
+python-multipart==0.0.20

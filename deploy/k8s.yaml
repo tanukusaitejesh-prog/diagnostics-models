@@ -1,0 +1,286 @@
+# Kubernetes: one Deployment + Service + HorizontalPodAutoscaler per model, an nginx gateway for the
+# frontend, and an Ingress. Same layout and nginx.conf as docker-compose.yml.
+#
+# 1. Build and push the images (or `kind load docker-image` / `minikube image load` for a local cluster):
+#      docker compose -f deploy/docker-compose.yml build
+#      docker tag diag/gait-pace:latest <registry>/diag/gait-pace:latest && docker push ...   (x5)
+#    then replace the `image:` lines below with <registry>/diag/<name>:latest.
+# 2. Put the model files on the `model-weights` volume, one sub-folder per model:
+#      depression-speech/  schizoeye/  gait-pace/  gait-skeletal/      (same as deploy/weights/)
+#    asd-eye needs none: its model is built into the image.
+# 3. kubectl apply -f deploy/k8s.yaml
+#    kubectl -n diagnostics create configmap gateway-nginx --from-file=default.conf=deploy/nginx.conf
+#    kubectl -n diagnostics create configmap frontend --from-file=index.html=frontend/index.html
+# 4. Open the Ingress host (or `kubectl -n diagnostics port-forward svc/gateway 8080:80`).
+#
+# Scaling: each pod runs one inference at a time, so replicas = parallel requests. The HPAs scale on
+# CPU; for GPU pods, give each one `nvidia.com/gpu: 1` (commented below) and scale on request latency
+# or queue length instead (KEDA / Prometheus adapter), because GPU load does not show up as CPU.
+# Readiness uses /health (200 only after the model has loaded); liveness uses /livez.
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: diagnostics }
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: diag-api-keys, namespace: diagnostics }
+type: Opaque
+stringData:
+  API_KEYS: ""          # comma-separated; empty = no key required
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: model-weights, namespace: diagnostics }
+spec:
+  accessModes: [ReadWriteMany]      # mounted read-only by every model pod; needs an RWX storage class (NFS, EFS, Filestore...)
+  resources: { requests: { storage: 20Gi } }
+# ---------------------------------------------------------------------------------------- depression
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: depression-speech, namespace: diagnostics, labels: { app: depression-speech, condition: depression } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: depression-speech } }
+  template:
+    metadata: { labels: { app: depression-speech, condition: depression } }
+    spec:
+      containers:
+        - name: server
+          image: diag/depression-speech:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          volumeMounts:
+            - { name: weights, mountPath: /models, subPath: depression-speech, readOnly: true }
+            - { name: hf-cache, mountPath: /tmp/hf }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: "1", memory: 3Gi }
+            limits: { memory: 6Gi }       # , nvidia.com/gpu: 1
+      volumes:
+        - { name: weights, persistentVolumeClaim: { claimName: model-weights, readOnly: true } }
+        - { name: hf-cache, emptyDir: {} }   # put clinical_bert_local/ in the weights folder to skip the download
+---
+apiVersion: v1
+kind: Service
+metadata: { name: depression-speech, namespace: diagnostics }
+spec: { selector: { app: depression-speech }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: depression-speech, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: depression-speech }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- schizoeye
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: schizoeye, namespace: diagnostics, labels: { app: schizoeye, condition: schizophrenia } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: schizoeye } }
+  template:
+    metadata: { labels: { app: schizoeye, condition: schizophrenia } }
+    spec:
+      containers:
+        - name: server
+          image: diag/schizoeye:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          volumeMounts:
+            - { name: weights, mountPath: /models, subPath: schizoeye, readOnly: true }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - { name: weights, persistentVolumeClaim: { claimName: model-weights, readOnly: true } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: schizoeye, namespace: diagnostics }
+spec: { selector: { app: schizoeye }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: schizoeye, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: schizoeye }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- gait-pace
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gait-pace, namespace: diagnostics, labels: { app: gait-pace, condition: asd } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: gait-pace } }
+  template:
+    metadata: { labels: { app: gait-pace, condition: asd } }
+    spec:
+      containers:
+        - name: server
+          image: diag/gait-pace:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          volumeMounts:
+            - { name: weights, mountPath: /models, subPath: gait-pace, readOnly: true }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { memory: 4Gi }       # , nvidia.com/gpu: 1
+      volumes:
+        - { name: weights, persistentVolumeClaim: { claimName: model-weights, readOnly: true } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gait-pace, namespace: diagnostics }
+spec: { selector: { app: gait-pace }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: gait-pace, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: gait-pace }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- gait-skeletal
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gait-skeletal, namespace: diagnostics, labels: { app: gait-skeletal, condition: asd } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: gait-skeletal } }
+  template:
+    metadata: { labels: { app: gait-skeletal, condition: asd } }
+    spec:
+      containers:
+        - name: server
+          image: diag/gait-skeletal:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          volumeMounts:
+            - { name: weights, mountPath: /models, subPath: gait-skeletal, readOnly: true }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { memory: 4Gi }       # , nvidia.com/gpu: 1
+      volumes:
+        - { name: weights, persistentVolumeClaim: { claimName: model-weights, readOnly: true } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gait-skeletal, namespace: diagnostics }
+spec: { selector: { app: gait-skeletal }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: gait-skeletal, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: gait-skeletal }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- asd-eye
+# GazeTrack: the 200 KB model is built into the image, so no weights volume. Small logistic-regression
+# ensemble: a quarter of a CPU and a few hundred MB are plenty.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: asd-eye, namespace: diagnostics, labels: { app: asd-eye, condition: asd } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: asd-eye } }
+  template:
+    metadata: { labels: { app: asd-eye, condition: asd } }
+    spec:
+      containers:
+        - name: server
+          image: diag/asd-eye:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 768Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: asd-eye, namespace: diagnostics }
+spec: { selector: { app: asd-eye }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: asd-eye, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: asd-eye }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- gateway + frontend
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gateway, namespace: diagnostics, labels: { app: gateway } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: gateway } }
+  template:
+    metadata: { labels: { app: gateway } }
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports: [{ containerPort: 8080 }]
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+            - { name: site, mountPath: /usr/share/nginx/html }
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10 }
+          resources: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 128Mi } }
+      volumes:
+        - { name: conf, configMap: { name: gateway-nginx } }
+        - { name: site, configMap: { name: frontend } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gateway, namespace: diagnostics }
+spec: { selector: { app: gateway }, ports: [{ port: 80, targetPort: 8080 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+  namespace: diagnostics
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 200m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: diagnostics.example.com        # change to your host
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: gateway, port: { number: 80 } } } }

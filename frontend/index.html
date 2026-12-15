@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostics console</title>
+<script>
+  // Apply the saved theme before first paint (no flash).
+  try { var t = localStorage.getItem('diag.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --surface-2: #f3f3f3; --hover: #f0f0f0;
+    --ink: #191919; --ink-2: #666666; --ink-3: #8f8f8f;
+    --line: #e7e7e7; --line-strong: #d6d6d6; --axis: #c2c2c2;
+    --accent: #257de0; --accent-track: #cce3fd; --accent-wash: rgba(37, 125, 224, .10);
+    --good: #0aac23; --warn: #fbb315; --serious: #f18a59; --crit: #dc3c3d;
+    --btn-bg: #191919; --btn-ink: #ffffff;
+    --seq-0: #ececec; --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #1757ac;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --surface-2: #222222; --hover: #262626;
+      --ink: #efefef; --ink-2: #9c9c9c; --ink-3: #737373;
+      --line: #303030; --line-strong: #3d3d3d; --axis: #474747;
+      --accent: #338ced; --accent-track: #0e3d7e; --accent-wash: rgba(51, 140, 237, .12);
+      --btn-bg: #efefef; --btn-ink: #111111;
+      --seq-0: #2a2a2a; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #9dc8f7;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #222222; --hover: #262626;
+    --ink: #efefef; --ink-2: #9c9c9c; --ink-3: #737373;
+    --line: #303030; --line-strong: #3d3d3d; --axis: #474747;
+    --accent: #338ced; --accent-track: #0e3d7e; --accent-wash: rgba(51, 140, 237, .12);
+    --btn-bg: #efefef; --btn-ink: #111111;
+    --seq-0: #2a2a2a; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #9dc8f7;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 14px/1.5 var(--font); color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .muted { color: var(--ink-2); }
+  .small { font-size: 12px; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+
+  /* ---- top bar ---- */
+  header.top { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+  .top-inner { max-width: 1160px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 28px; }
+  .brand { font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+  .brand span { color: var(--ink-3); font-weight: 400; margin-left: 8px; font-size: 13px; }
+  nav.conditions { display: flex; gap: 2px; height: 100%; }
+  nav.conditions button { border: 0; background: none; padding: 0 12px; height: 100%; cursor: pointer; color: var(--ink-2);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav.conditions button:hover { color: var(--ink); }
+  nav.conditions button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 550; }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .conn-sum { border: 0; background: none; color: var(--ink-2); font-size: 13px; display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .conn-sum:hover, .icon-btn:hover { background: var(--hover); color: var(--ink); }
+  .icon-btn { border: 0; background: none; width: 34px; height: 34px; border-radius: 6px; display: grid; place-items: center; cursor: pointer; color: var(--ink-2); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  /* ---- model sub-nav ---- */
+  .subnav { border-bottom: 1px solid var(--line); background: var(--page); }
+  .subnav-inner { max-width: 1160px; margin: 0 auto; padding: 12px 24px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 14px; cursor: pointer; color: var(--ink-2);
+    font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+  .seg:hover { color: var(--ink); border-color: var(--line-strong); }
+  .seg[aria-selected="true"] { background: var(--btn-bg); border-color: var(--btn-bg); color: var(--btn-ink); }
+  .seg .soon { font-size: 11px; color: var(--ink-3); }
+  .seg[aria-selected="true"] .soon { color: inherit; opacity: .7; }
+
+  /* ---- layout ---- */
+  main { max-width: 1160px; margin: 0 auto; padding: 28px 24px 64px; }
+  .view-head { display: flex; align-items: flex-start; gap: 24px; margin-bottom: 20px; }
+  .view-head h1 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; font-weight: 600; letter-spacing: -.015em; }
+  .view-head p { margin: 0; color: var(--ink-2); max-width: 640px; }
+  .svc { margin-left: auto; text-align: right; font-size: 13px; color: var(--ink-2); white-space: nowrap; padding-top: 4px; }
+  .svc .line1 { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+  .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } .view-head { flex-direction: column; gap: 8px; } .svc { margin-left: 0; text-align: left; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+  .card-title { font-size: 14px; font-weight: 600; margin: 0; }
+  .card-head .grow { flex: 1; }
+  .section { margin-top: 26px; }
+  .section h3 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .section .cap { font-size: 12px; color: var(--ink-2); margin: 0 0 12px; }
+
+  /* ---- form controls ---- */
+  label.lbl { display: block; font-size: 12px; color: var(--ink-2); margin: 14px 0 6px; }
+  label.lbl:first-child { margin-top: 0; }
+  input[type=text], input[type=url], input[type=password], input[type=number], textarea, select {
+    width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  textarea { resize: vertical; min-height: 72px; }
+  textarea.code { font-family: var(--mono); font-size: 12px; min-height: 260px; }
+  .btn { border: 1px solid var(--line-strong); background: var(--surface); padding: 7px 14px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--btn-bg); border-color: var(--btn-bg); color: var(--btn-ink); font-weight: 550; }
+  .btn.primary:hover { opacity: .88; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn svg { width: 15px; height: 15px; }
+  .link { border: 0; background: none; padding: 0; color: var(--ink-2); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .link:hover { color: var(--ink); }
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  .actions .status-text { font-size: 13px; color: var(--ink-2); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 140px; }
+  .hint { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+
+  .drop { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 26px 16px; text-align: center; cursor: pointer; color: var(--ink-2); }
+  .drop:hover, .drop.over { border-color: var(--ink-3); background: var(--surface-2); color: var(--ink); }
+  .drop strong { color: var(--ink); font-weight: 550; }
+  .file { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .file .name { font-weight: 550; overflow-wrap: anywhere; }
+  .file .grow { flex: 1; min-width: 0; }
+
+  .qa { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+  .qa:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .clips { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+  .clips li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .clips audio { height: 30px; flex: 1; min-width: 0; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--crit); display: inline-block; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+
+  /* ---- result widgets ---- */
+  .empty { color: var(--ink-3); padding: 40px 0; text-align: center; font-size: 13px; }
+  .running { display: flex; align-items: center; gap: 10px; color: var(--ink-2); padding: 30px 0; justify-content: center; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--ink-2); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .stale { opacity: .45; pointer-events: none; transition: opacity .15s; }
+  .verdict { display: flex; gap: 12px; align-items: flex-start; }
+  .verdict .icon { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+  .verdict .v1 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .verdict .v2 { color: var(--ink-2); font-size: 13px; }
+  .icon.good { color: var(--good); } .icon.warn { color: var(--warn); } .icon.serious { color: var(--serious); } .icon.crit { color: var(--crit); } .icon.idle { color: var(--ink-3); }
+  .notice { display: flex; gap: 10px; align-items: flex-start; background: var(--surface-2); border-radius: 6px; padding: 9px 12px; font-size: 13px; margin-top: 12px; }
+  .notice .icon { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--ink-3); }
+  .dot.ready { background: var(--good); } .dot.loading, .dot.mismatch { background: var(--warn); } .dot.error, .dot.offline { background: var(--crit); }
+  .dot.checking { background: var(--ink-3); animation: blink 1s infinite; }
+
+  .meter { margin-top: 18px; }
+  .meter .top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 6px; }
+  .meter .top b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter .top .note { color: var(--ink-3); font-weight: 400; }
+  .track { position: relative; height: 8px; background: var(--accent-track); border-radius: 4px; }
+  .track .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; }
+  .track .mark { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px dashed var(--ink-2); }
+  .scale { display: flex; margin-top: 6px; font-size: 11px; color: var(--ink-3); }
+  .scale div { text-align: center; }
+  .scale div.on { color: var(--ink); font-weight: 600; }
+  .scale-track { position: relative; height: 8px; background: var(--accent-track); border-radius: 4px; }
+  .scale-track .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface); }
+  .scale-track .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; }
+
+  .bars { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; column-gap: 14px; row-gap: 8px; align-items: center; font-size: 13px; }
+  .bars .bl { color: var(--ink); overflow-wrap: anywhere; }
+  .bars .bl small { display: block; color: var(--ink-3); font-size: 11px; }
+  .bars .bt { position: relative; display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--axis); min-height: 20px; }
+  .bars .bf { height: 10px; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 1px; }
+  .bars .bt:hover .bf { opacity: .8; }
+  .bars .bv { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .bandbar { position: relative; display: flex; gap: 2px; height: 8px; margin-top: 22px; }
+  .bandbar .z { height: 100%; }
+  .bandbar .z.good { background: color-mix(in srgb, var(--good) 35%, var(--surface)); border-radius: 4px 0 0 4px; }
+  .bandbar .z.warn { background: color-mix(in srgb, var(--warn) 45%, var(--surface)); }
+  .bandbar .z.crit { background: color-mix(in srgb, var(--crit) 35%, var(--surface)); border-radius: 0 4px 4px 0; }
+  .bandbar .pin { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+  .bandbar .pv { position: absolute; top: -21px; transform: translateX(-50%); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bandlbl { display: flex; margin-top: 6px; font-size: 11px; color: var(--ink-3); }
+  .bandlbl div { text-align: center; }
+  .bandlbl div.on { color: var(--ink); font-weight: 600; }
+
+  .zbars { display: grid; grid-template-columns: minmax(120px, 38%) minmax(120px, 1fr) 56px; column-gap: 14px; row-gap: 8px; align-items: center; font-size: 13px; }
+  .zbars .bl small { display: block; color: var(--ink-3); font-size: 11px; }
+  .zbars .zt { position: relative; height: 20px; }
+  .zbars .zt::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--axis); }
+  .zbars .zf { position: absolute; top: 5px; height: 10px; background: var(--accent); min-width: 1px; }
+  .zbars .zf.pos { left: 50%; border-radius: 0 4px 4px 0; }
+  .zbars .zf.neg { right: 50%; border-radius: 4px 0 0 4px; }
+  .zbars .zt:hover .zf { opacity: .8; }
+  .zbars .zv { text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .zaxis { display: grid; grid-template-columns: minmax(120px, 38%) minmax(120px, 1fr) 56px; column-gap: 14px; font-size: 11px; color: var(--ink-3); margin-top: 6px; }
+  .zaxis div:nth-child(2) { display: flex; justify-content: space-between; }
+
+  table.kv, table.dt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.kv td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  table.kv td:first-child { color: var(--ink-2); width: 46%; padding-right: 12px; }
+  table.kv td:last-child { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  table.dt th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12px; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+  table.dt td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: top; }
+  .tbl-wrap { overflow-x: auto; }
+  .st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .st .icon { width: 13px; height: 13px; }
+
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  svg.chart text { font: 11px var(--font); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  svg.chart text.dlabel { fill: var(--ink); font-weight: 600; }
+  svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+  svg.chart .axis { stroke: var(--axis); stroke-width: 1; }
+  svg.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  svg.chart .area { fill: var(--accent-wash); stroke: none; }
+  svg.chart .ref { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  svg.chart .band { fill: var(--ink); opacity: .06; }
+  svg.chart .dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  svg.chart .dot.hl { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  svg.chart .crosshair { stroke: var(--ink-3); stroke-width: 1; }
+  svg.chart .mean { stroke: var(--ink); stroke-width: 2; }
+  svg.chart .cell { stroke: var(--surface); stroke-width: 2; }
+  svg.chart .cell:hover { opacity: .8; }
+  svg.chart .hit { fill: transparent; cursor: crosshair; }
+  svg.chart .hit:focus { outline: none; }
+  .ramp-key { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-2); margin-top: 8px; }
+  .ramp-key span.sw { display: inline-flex; }
+  .ramp-key span.sw i { width: 14px; height: 8px; display: inline-block; }
+  details.data, details.raw { margin-top: 8px; font-size: 12px; }
+  details.data summary, details.raw summary { cursor: pointer; color: var(--ink-2); display: inline-block; }
+  details.data summary:hover, details.raw summary:hover { color: var(--ink); }
+  details.raw { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 12px; }
+  details.raw pre { background: var(--surface-2); border-radius: 6px; padding: 12px; max-height: 360px; overflow: auto; font: 11.5px/1.5 var(--mono); margin: 10px 0 0; }
+  details.data .tbl-wrap { margin-top: 8px; max-height: 240px; overflow: auto; }
+  .tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px;
+    padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); max-width: 260px; }
+  .tip .tv { font-weight: 600; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tip .tl { color: var(--ink-2); }
+  .tip .tk { display: inline-block; width: 12px; height: 2px; background: var(--accent); vertical-align: middle; margin-right: 6px; }
+  footer.foot { max-width: 1160px; margin: 0 auto; padding: 0 24px 40px; font-size: 12px; color: var(--ink-3); }
+
+  @media (max-width: 720px) {
+    .top-inner { height: auto; flex-wrap: wrap; padding: 6px 16px 0; gap: 0 8px; }
+    .brand { line-height: 44px; } .brand span { display: none; }
+    .top-actions { margin-left: auto; }
+    nav.conditions { order: 3; width: 100%; height: 40px; overflow-x: auto; margin: 0 -12px; }
+    .subnav-inner, main, footer.foot { padding-left: 16px; padding-right: 16px; }
+    .conn-sum span:last-child { display: none; }
+  }
+  .card-head { flex-wrap: wrap; row-gap: 4px; }
+  .card-head > .small { white-space: nowrap; }
+
+  /* ---- placeholder ---- */
+  .placeholder { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 48px 24px; text-align: center; color: var(--ink-2); }
+  .placeholder h2 { color: var(--ink); font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .placeholder p { margin: 0 auto; max-width: 520px; }
+
+  /* ---- connections drawer ---- */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.28); z-index: 30; }
+  aside.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); background: var(--surface); border-left: 1px solid var(--line);
+    z-index: 31; display: flex; flex-direction: column; }
+  .drawer-head { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .drawer-head h2 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; }
+  .drawer-body { padding: 20px; overflow-y: auto; flex: 1; }
+  .svc-row { border-top: 1px solid var(--line); padding: 14px 0; }
+  .svc-row:first-of-type { border-top: 0; }
+  .svc-row .r1 { display: flex; align-items: center; gap: 8px; }
+  .svc-row .r1 .name { font-weight: 550; }
+  .svc-row .r1 .grow { flex: 1; }
+  .svc-row .msg { font-size: 12px; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; }
+  .svc-row details { margin-top: 6px; font-size: 13px; }
+  .svc-row details summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .presets .btn { font-size: 12px; padding: 5px 10px; }
+  hr.sep { border: 0; border-top: 1px solid var(--line); margin: 22px 0 6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">Diagnostics<span>research console</span></div>
+    <nav class="conditions" id="conditions" role="tablist" aria-label="Condition"></nav>
+    <div class="top-actions">
+      <button class="conn-sum" id="connSum" title="Connections"><span class="dot"></span><span>Checking…</span></button>
+      <button class="icon-btn" id="settingsBtn" aria-label="Connections" title="Connections">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+      <button class="icon-btn" id="themeBtn" aria-label="Switch theme" title="Switch theme"></button>
+    </div>
+  </div>
+</header>
+<div class="subnav"><div class="subnav-inner" id="models" role="tablist" aria-label="Model"></div></div>
+<main id="main"></main>
+<footer class="foot">Research models only. Scores are not diagnoses and must be interpreted by a qualified clinician.</footer>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="Connections">
+  <div class="drawer-head"><h2>Connections</h2>
+    <button class="icon-btn" id="drawerClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<div class="tip" id="tip" hidden role="tooltip"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ======================================================================= registry
+  const MODELS = {
+    gait_pace: { cond: 'asd', slug: 'gait-pace', tab: 'Gait · pace', title: 'Gait — pace', prefix: '/gait-pace', port: 8003,
+      build: buildGaitPace },
+    gait_skeletal: { cond: 'asd', slug: 'gait-skeletal', tab: 'Gait · skeletal', title: 'Gait — skeletal', prefix: '/gait-skeletal', port: 8004, build: buildGaitSkeletal },
+    asd_eye: { cond: 'asd', slug: 'eye-tracking', tab: 'Eye tracking', title: 'Eye tracking — GazeTrack', prefix: '/asd-eye', port: 8005, build: buildEye },
+    asd_mri: { cond: 'asd', slug: 'mri', tab: 'MRI', title: 'MRI', soon: true, folder: 'asd/mri' },
+    schizoeye: { cond: 'schizophrenia', slug: 'eye-tracking', tab: 'Eye tracking', title: 'SchizoEye — eye tracking', prefix: '/schizoeye', port: 8002, build: buildSchizo },
+    schizo_eeg: { cond: 'schizophrenia', slug: 'eeg', tab: 'EEG', title: 'EEG', soon: true, folder: 'schizophrenia/eeg' },
+    depression_speech: { cond: 'depression', slug: 'speech', tab: 'Speech', title: 'Depression — speech', prefix: '/depression-speech', port: 8001, build: buildDepression },
+  };
+  const CONDITIONS = [{ id: 'asd', label: 'ASD' }, { id: 'schizophrenia', label: 'Schizophrenia' }, { id: 'depression', label: 'Depression' }];
+  const LIVE = Object.keys(MODELS).filter(id => !MODELS[id].soon);
+  const ALIASES = { schizophrenia: 'schizoeye', depression: 'depression_speech' };
+
+  // ======================================================================= helpers
+  const $ = (s, r = document) => r.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') el.style.cssText = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false && kid !== '') el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    return el;
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  function s(tag, attrs, ...kids) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, v);
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    return el;
+  }
+  const num = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+  const pct = (v, d = 1) => num(v) == null ? '—' : (Number(v) * 100).toFixed(d) + '%';
+  const fix = (v, d = 2) => num(v) == null ? '—' : Number(v).toFixed(d);
+  const fmtBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+  const norm = u => { u = (u || '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u; return u; };
+  const clamp01 = v => Math.max(0, Math.min(1, Number(v) || 0));
+  const isScalar = v => v == null || ['string', 'number', 'boolean'].includes(typeof v);
+  const LABELS = { arms_hands: 'Arms and hands', legs_feet: 'Legs and feet', risk_pct: 'Risk %', t_start_sec: 'Start (s)', t_end_sec: 'End (s)', z_score: 'z' };
+  const pretty = k => LABELS[k] || String(k).replace(/_/g, ' ').replace(/\b(asd|hc|fps|sd|id|pct)\b/gi, m => m.toUpperCase()).replace(/^./, c => c.toUpperCase());
+
+  const ICON = {
+    good: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.2-5.5 5.6a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.9a1 1 0 0 1 1.4 1.4Z"/>',
+    crit: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 5a1 1 0 0 1 1 1v5a1 1 0 1 1-2 0V8a1 1 0 0 1 1-1Zm0 8.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z"/>',
+    warn: '<path d="M10.3 3.4a2 2 0 0 1 3.4 0l8 13.8A2 2 0 0 1 20 20H4a2 2 0 0 1-1.7-2.8l8-13.8ZM12 8.5a1 1 0 0 0-1 1v4a1 1 0 1 0 2 0v-4a1 1 0 0 0-1-1Zm0 7.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z"/>',
+    idle: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-4 9h8a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2Z"/>',
+  };
+  function icon(kind, cls = 'icon') {
+    const el = document.createElementNS(NS, 'svg');
+    el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('fill', 'currentColor'); el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('class', cls + ' ' + kind);
+    el.innerHTML = ICON[kind === 'serious' ? 'warn' : kind] || ICON.idle;   // static markup, no data
+    return el;
+  }
+  const notice = (kind, ...text) => h('div', { class: 'notice' }, icon(kind), h('div', {}, ...text));
+  const statusTag = (kind, text) => h('span', { class: 'st' }, icon(kind), text);
+
+  // ---------------------------------------------------------------- tooltip
+  const tip = $('#tip');
+  function showTip(ev, value, label) {
+    tip.replaceChildren(h('div', { class: 'tv' }, h('span', { class: 'tk' }), value), label ? h('div', { class: 'tl' }, label) : '');
+    tip.hidden = false;
+    const r = tip.getBoundingClientRect();
+    let x = ev.clientX + 14, y = ev.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  const hideTip = () => { tip.hidden = true; };
+  const centerOf = el => { const r = el.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top }; };
+
+  // ======================================================================= settings + theme
+  const LS_KEY = 'diag.settings.v2', THEME_KEY = 'diag.theme';
+  const defaultGateway = () => /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '') : '';
+  let settings = { gateway: null, key: '', overrides: {} };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch { }
+  const saveSettings = () => localStorage.setItem(LS_KEY, JSON.stringify(settings));
+  const gatewayUrl = () => settings.gateway == null ? defaultGateway() : norm(settings.gateway);
+  const ov = id => settings.overrides[id] || (settings.overrides[id] = { url: '', key: '' });
+  // settings.gateway == null means "automatic": use the gateway that served this page if /healthz answers,
+  // otherwise (plain static server, or file://) each model on its local port 8001-8005.
+  let autoLocal = !/^https?:$/.test(location.protocol);
+  const localUrl = id => `http://${location.hostname || 'localhost'}:${MODELS[id].port}`;
+  const baseUrl = id => ov(id).url ? norm(ov(id).url)
+    : settings.gateway == null && autoLocal ? localUrl(id)
+    : (gatewayUrl() ? gatewayUrl() + MODELS[id].prefix : '');
+  async function detectGateway() {
+    if (settings.gateway != null || !/^https?:$/.test(location.protocol)) return;
+    try { const r = await fetch(defaultGateway() + '/healthz', { cache: 'no-store' }); autoLocal = !r.ok; }
+    catch { autoLocal = true; }
+  }
+  const keyFor = id => ov(id).key || settings.key || '';
+
+  const themeBtn = $('#themeBtn');
+  const currentTheme = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  function paintThemeBtn() {
+    const dark = currentTheme() === 'dark';
+    themeBtn.innerHTML = dark
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>';
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    themeBtn.title = themeBtn.getAttribute('aria-label');
+  }
+  themeBtn.addEventListener('click', () => {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next; localStorage.setItem(THEME_KEY, next); paintThemeBtn();
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintThemeBtn);
+  paintThemeBtn();
+
+  // ======================================================================= API
+  async function api(id, path, { method = 'GET', body, json, timeout = 30000, base } = {}) {
+    const root = base ?? baseUrl(id);
+    if (!root) throw new Error('No server address for this model. Open Connections to set the gateway or a direct URL.');
+    const headers = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
+    const key = keyFor(id); if (key) headers['X-API-Key'] = key;
+    if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeout);
+    let res;
+    try { res = await fetch(root + path, { method, headers, body, signal: ctl.signal, credentials: 'omit', mode: 'cors' }); }
+    catch (e) {
+      if (e.name === 'AbortError') throw new Error(`No answer from ${root} within ${Math.round(timeout / 1000)} s.`);
+      throw new Error(`Cannot reach ${root}. Check that the server is running and the address is right.`);
+    } finally { clearTimeout(timer); }
+    const text = await res.text();
+    let data; try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+    if (!res.ok) {
+      const d = data && data.detail;
+      const htmlish = data.raw && /^\s*</.test(data.raw);
+      let msg = typeof d === 'string' ? d : d ? JSON.stringify(d)
+        : res.status === 404 ? `Nothing at ${root}${path} (404). Is this the right address for this model?`
+        : res.status === 405 || res.status === 501 ? `${root} is a plain web server, not the model server (it refused ${method}). Set the model's address in Connections.`
+        : htmlish || !data.raw ? `The server answered HTTP ${res.status} ${res.statusText}.`.replace(' .', '.') : data.raw.slice(0, 160);
+      if (res.status === 401 || res.status === 403) msg += ' Set the API key in Connections.';
+      const err = new Error(msg); err.status = res.status; throw err;
+    }
+    return data;
+  }
+  const endpoint = (id, name, fallback) => (status[id].info && status[id].info.endpoints && status[id].info.endpoints[name]) || fallback;
+
+  // ======================================================================= connection status
+  const status = Object.fromEntries(LIVE.map(id => [id, { state: 'idle', msg: 'Not configured', info: null }]));
+  const STATE_TEXT = { ready: 'Ready', loading: 'Loading model', error: 'Model failed to load', offline: 'Unreachable', mismatch: 'Wrong server', idle: 'Not configured', checking: 'Checking' };
+
+  async function check(id) {
+    if (!baseUrl(id)) { status[id] = { state: 'idle', msg: 'No address set', info: null }; return; }
+    if (!status[id].info) status[id] = { ...status[id], state: 'checking', msg: 'Checking…' };
+    renderStatus();
+    try {
+      const info = await api(id, '/hub/info', { timeout: 10000 });
+      const svc = ALIASES[info.service] || info.service;
+      if (svc !== id) {
+        const other = MODELS[svc];
+        status[id] = { state: 'mismatch', msg: other ? `This address serves ${other.title}.` : `This address serves "${info.service || 'an unknown service'}".`, info: null };
+      } else {
+        const st = info.status === 'ready' ? 'ready' : info.status === 'error' ? 'error' : 'loading';
+        status[id] = { state: st, msg: st === 'error' ? (info.error || 'Model failed to load') : st === 'loading' ? 'Model is loading…' : 'Ready', info };
+        views[id] && views[id].onInfo && views[id].onInfo(info);
+      }
+    } catch (e) { status[id] = { state: e.status === 404 ? 'mismatch' : 'offline', msg: e.message, info: null }; }
+    renderStatus();
+  }
+  const checkAll = () => Promise.all(LIVE.map(check));
+
+  function renderStatus() {
+    const ready = LIVE.filter(id => status[id].state === 'ready').length;
+    const anyBad = LIVE.some(id => ['error', 'offline', 'mismatch'].includes(status[id].state));
+    const anyIdle = LIVE.some(id => status[id].state === 'idle');
+    const sum = $('#connSum');
+    sum.replaceChildren(h('span', { class: 'dot ' + (ready === LIVE.length ? 'ready' : anyBad ? 'error' : anyIdle ? '' : 'loading') }),
+      h('span', {}, `${ready} of ${LIVE.length} ready`));
+    for (const id of LIVE) {
+      const box = document.getElementById('svc-' + id);
+      if (box) {
+        const st = status[id], info = st.info || {};
+        box.replaceChildren(
+          h('div', { class: 'line1' }, h('span', { class: 'dot ' + st.state }), STATE_TEXT[st.state] || st.state),
+          h('div', { class: 'small' }, [info.device, info.engine && `${info.engine} engine`, info.version && 'v' + info.version].filter(Boolean).join(' · ') || baseUrl(id) || 'No address'));
+        if (['error', 'offline', 'mismatch'].includes(st.state)) box.title = st.msg; else box.removeAttribute('title');
+      }
+      const row = document.getElementById('row-' + id);
+      if (row) {
+        $('.dot', row).className = 'dot ' + status[id].state;
+        $('.state', row).textContent = STATE_TEXT[status[id].state];
+        const msg = status[id].msg, url = baseUrl(id);
+        $('.msg', row).textContent = status[id].state === 'ready' ? url : url && !msg.includes(url) ? `${msg} — ${url}` : msg;
+      }
+    }
+  }
+
+  // ======================================================================= connections drawer
+  function openDrawer() { buildDrawer(); $('#drawer').hidden = false; $('#scrim').hidden = false; $('#drawerClose').focus(); }
+  function closeDrawer() { $('#drawer').hidden = true; $('#scrim').hidden = true; }
+  $('#settingsBtn').addEventListener('click', openDrawer);
+  $('#connSum').addEventListener('click', openDrawer);
+  $('#drawerClose').addEventListener('click', closeDrawer);
+  $('#scrim').addEventListener('click', closeDrawer);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#drawer').hidden) closeDrawer(); });
+
+  function buildDrawer() {
+    const gw = h('input', { type: 'url', value: settings.gateway == null ? (autoLocal ? '' : gatewayUrl()) : settings.gateway, placeholder: 'http://localhost:8080', spellcheck: 'false' });
+    const gk = h('input', { type: 'password', value: settings.key, placeholder: 'Only if the servers set API_KEYS', autocomplete: 'off' });
+    const apply = async () => { const g = gw.value.trim(); settings.gateway = g || (settings.gateway == null ? null : ''); settings.key = gk.value.trim(); saveSettings(); await detectGateway(); buildDrawer(); checkAll(); };
+    const rows = LIVE.map(id => {
+      const m = MODELS[id], o = ov(id);
+      const url = h('input', { type: 'url', value: o.url, placeholder: `http://localhost:${m.port}`, spellcheck: 'false' });
+      const key = h('input', { type: 'password', value: o.key, placeholder: 'Uses the gateway key when empty', autocomplete: 'off' });
+      return h('div', { class: 'svc-row', id: 'row-' + id },
+        h('div', { class: 'r1' }, h('span', { class: 'dot' }), h('span', { class: 'name' }, m.title), h('span', { class: 'grow' }),
+          h('span', { class: 'state small muted' }), h('button', { class: 'link small', onclick: () => check(id) }, 'Re-check')),
+        h('div', { class: 'msg' }),
+        h('details', { open: o.url || o.key ? true : null }, h('summary', {}, 'Direct address'),
+          h('label', { class: 'lbl' }, 'Server URL (overrides the gateway)'), url,
+          h('label', { class: 'lbl' }, 'API key'), key,
+          h('div', { class: 'row', style: 'margin-top:10px' },
+            h('button', { class: 'btn', onclick: () => { o.url = url.value.trim(); o.key = key.value.trim(); saveSettings(); check(id); } }, 'Save'),
+            (o.url || o.key) && h('button', { class: 'link small', onclick: () => { o.url = ''; o.key = ''; saveSettings(); buildDrawer(); check(id); } }, 'Use gateway'))));
+    });
+    $('#drawerBody').replaceChildren(
+      h('label', { class: 'lbl' }, 'Gateway'), gw,
+      h('p', { class: 'hint' }, 'Base address of the gateway (deploy/nginx.conf). Each model is reached at its path, for example ', h('span', { class: 'mono' }, '/gait-pace'), '. When this page is served by the gateway, its own address works.'),
+      settings.gateway == null && h('p', { class: 'hint' }, autoLocal
+        ? 'Automatic: no gateway answers at this page’s address, so each model is reached on its local port (8001–8005).'
+        : 'Automatic: using the gateway that served this page.'),
+      h('label', { class: 'lbl' }, 'API key'), gk,
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: apply }, 'Save and check')),
+      h('div', { class: 'presets' },
+        h('button', { class: 'btn', onclick: async () => { settings.gateway = null; LIVE.forEach(id => { ov(id).url = ''; }); saveSettings(); await detectGateway(); buildDrawer(); checkAll(); } }, 'Automatic'),
+        h('button', { class: 'btn', onclick: () => { settings.gateway = ''; LIVE.forEach(id => { ov(id).url = `http://localhost:${MODELS[id].port}`; }); saveSettings(); buildDrawer(); checkAll(); } }, 'Local servers on 8001–8005')),
+      h('hr', { class: 'sep' }),
+      ...rows);
+    renderStatus();
+  }
+
+  // ======================================================================= navigation
+  const views = {};
+  let currentModel = null;
+  const lastModel = { asd: 'gait_pace', schizophrenia: 'schizoeye', depression: 'depression_speech' };
+
+  function renderNav() {
+    const m = MODELS[currentModel];
+    $('#conditions').replaceChildren(...CONDITIONS.map(c => h('button', { role: 'tab', 'aria-selected': String(c.id === m.cond), onclick: () => go(lastModel[c.id]) }, c.label)));
+    $('#models').replaceChildren(...Object.entries(MODELS).filter(([, x]) => x.cond === m.cond).map(([id, x]) =>
+      h('button', { class: 'seg', role: 'tab', 'aria-selected': String(id === currentModel), onclick: () => go(id) }, x.tab, x.soon && h('span', { class: 'soon' }, 'soon'))));
+  }
+  function go(id, push = true) {
+    if (!MODELS[id]) id = 'gait_pace';
+    currentModel = id; lastModel[MODELS[id].cond] = id;
+    if (!views[id]) views[id] = MODELS[id].soon ? buildPlaceholder(id) : MODELS[id].build(id);
+    $('#main').replaceChildren(views[id].el);
+    renderNav(); renderStatus();
+    const hash = `#/${MODELS[id].cond}/${MODELS[id].slug}`;
+    if (push && location.hash !== hash) history.replaceState(null, '', hash);
+    if (!MODELS[id].soon && status[id].info && views[id].onInfo) views[id].onInfo(status[id].info);
+  }
+  function fromHash() {
+    const [, cond, slug] = location.hash.split('/');
+    const id = Object.keys(MODELS).find(k => MODELS[k].cond === cond && MODELS[k].slug === slug) || (cond && lastModel[cond]) || 'gait_pace';
+    go(id, false);
+  }
+  addEventListener('hashchange', fromHash);
+
+  // ======================================================================= shared view pieces
+  function shell(id, inputCard, resultCard) {
+    const m = MODELS[id];
+    return h('section', {},
+      h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, m.title)), h('div', { class: 'svc', id: 'svc-' + id })),
+      h('div', { class: 'grid' }, inputCard, resultCard));
+  }
+
+  function buildPlaceholder(id) {
+    const m = MODELS[id];
+    return { el: h('section', {},
+      h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, m.title))),
+      h('div', { class: 'placeholder' }, h('h2', {}, 'Not connected yet'),
+        h('p', {}, 'This model has no server yet. It will plug in like the others: a FastAPI app with ', h('span', { class: 'mono' }, '/hub/info'),
+          ' and a Dockerfile in ', h('span', { class: 'mono' }, m.folder + '/'), ', one gateway route and one entry in this page.'))) };
+  }
+
+  function resultPane(id) {
+    const body = h('div', {}, h('div', { class: 'empty' }, 'Results appear here.'));
+    const when = h('span', { class: 'small muted' });
+    const tools = h('div', { class: 'row' });
+    const el = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Result'), when, h('span', { class: 'grow' }), tools), body);
+    let has = false;
+    return {
+      el,
+      async run(btn, statusEl, request, render) {
+        if (status[id].state !== 'ready') await check(id);
+        const st = status[id];
+        if (st.state !== 'ready') {
+          body.classList.remove('stale'); has = false; when.textContent = ''; tools.replaceChildren();
+          body.replaceChildren(st.state === 'loading'
+            ? notice('warn', 'The model is still loading. Try again in a moment.')
+            : notice('crit', `${MODELS[id].title} is not connected. ${st.msg} `, h('button', { class: 'link', onclick: openDrawer }, 'Open Connections')));
+          return;
+        }
+        btn.disabled = true; hideTip();
+        const t0 = Date.now();
+        const tick = () => statusEl.replaceChildren(h('span', { class: 'spinner' }), ` Running… ${Math.round((Date.now() - t0) / 1000)} s`);
+        tick(); const timer = setInterval(tick, 500);
+        statusEl.style.display = 'inline-flex'; statusEl.style.alignItems = 'center'; statusEl.style.gap = '8px';
+        if (has) body.classList.add('stale'); else body.replaceChildren(h('div', { class: 'running' }, h('span', { class: 'spinner' }), 'Running the model…'));
+        try {
+          const r = await request();
+          body.classList.remove('stale');
+          body.replaceChildren(...render(r));
+          has = true;
+          when.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (r.seconds != null ? ` · ${r.seconds} s` : '');
+          const blob = () => new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
+          tools.replaceChildren(
+            h('button', { class: 'link small', onclick: async e => { await navigator.clipboard.writeText(JSON.stringify(r, null, 2)); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy JSON'; }, 1200); } }, 'Copy JSON'),
+            h('button', { class: 'link small', onclick: () => { const a = h('a', { href: URL.createObjectURL(blob()), download: `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } }, 'Download'));
+        } catch (e) {
+          body.classList.remove('stale');
+          body.replaceChildren(notice('crit', e.message));
+          has = false; when.textContent = ''; tools.replaceChildren();
+          if (e.status === 401 || e.status === 403 || !e.status) check(id);
+        } finally { clearInterval(timer); statusEl.replaceChildren(); btn.disabled = false; }
+      },
+      show(node) { body.classList.remove('stale'); body.replaceChildren(node); has = false; when.textContent = ''; tools.replaceChildren(); },
+    };
+  }
+
+  // Files from a drop, folders included (one level deep). webkitGetAsEntry must run before any await.
+  async function droppedFiles(dt) {
+    const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (!entries.length) return [...dt.files].map(f => ({ file: f, path: f.name }));
+    const fileOf = e => new Promise((res, rej) => e.file(res, rej));
+    const readDir = d => new Promise((res, rej) => {
+      const r = d.createReader(), all = [];
+      const next = () => r.readEntries(es => { if (es.length) { all.push(...es); next(); } else res(all); }, rej);
+      next();
+    });
+    const out = [];
+    for (const e of entries) {
+      if (e.isFile) out.push({ file: await fileOf(e), path: e.name });
+      else if (e.isDirectory) for (const c of await readDir(e)) if (c.isFile) out.push({ file: await fileOf(c), path: `${e.name}/${c.name}` });
+    }
+    return out;
+  }
+
+  // A file picker and drop target. With `resolve`, several files or a folder can be given and
+  // resolve(list) picks the one to use: it returns { file, path, note } or { error }.
+  function dropzone({ accept, label, onFile, resolve, folder }) {
+    const input = h('input', { type: 'file', accept, hidden: true, multiple: resolve ? true : null });
+    const dirInput = folder ? h('input', { type: 'file', hidden: true, webkitdirectory: true }) : null;
+    const zone = h('div', { class: 'drop', tabindex: '0', role: 'button' });
+    const err = h('div', {});
+    const holder = h('div', {}, zone, err);
+    const inputs = h('div', { hidden: true }, input, dirInput);
+    let acceptText = accept;
+    const paint = () => (zone.setAttribute('aria-label', (folder ? 'Choose files or a folder: ' : 'Choose a file: ') + (label || acceptText)), zone.replaceChildren(
+      h('div', {}, h('strong', {}, folder ? 'Choose files' : 'Choose a file'), folder ? ' or drop a folder here' : ' or drop it here'),
+      h('div', { class: 'small', style: 'margin-top:4px' }, label || acceptText),
+      folder ? h('div', { class: 'small', style: 'margin-top:8px' },
+        h('button', { class: 'link small', onclick: e => { e.stopPropagation(); dirInput.click(); } }, 'Choose a folder')) : ''));
+    paint();
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); const p = droppedFiles(e.dataTransfer); p.then(take); });
+    const fromInput = el => { const list = [...el.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })); el.value = ''; take(list); };
+    input.addEventListener('change', () => fromInput(input));
+    if (dirInput) dirInput.addEventListener('change', () => fromInput(dirInput));
+    function take(list) {
+      if (!list.length) return;
+      const sel = resolve ? resolve(list) : { file: list[0].file, path: list[0].path };
+      if (sel.error) { err.replaceChildren(notice('warn', sel.error)); return; }
+      err.replaceChildren();
+      set(sel);
+    }
+    function set(sel) {
+      holder.replaceChildren(h('div', { class: 'file' },
+        h('div', { class: 'grow' }, h('div', { class: 'name' }, sel.path || sel.file.name),
+          h('div', { class: 'small muted' }, fmtBytes(sel.file.size), sel.note ? ' · ' + sel.note : '')),
+        h('button', { class: 'link small', onclick: () => input.click() }, 'Replace'),
+        h('button', { class: 'link small', onclick: () => { holder.replaceChildren(zone, err); onFile(null); } }, 'Remove')), err);
+      onFile(sel.file);
+    }
+    return { el: h('div', {}, holder, inputs), setAccept(a, l) { input.accept = a; acceptText = a; if (l) label = l; paint(); } };
+  }
+
+  // ---------------------------------------------------------------- result widgets
+  function verdict(kind, title, sub) {
+    return h('div', { class: 'verdict' }, icon(kind), h('div', {}, h('div', { class: 'v1' }, title), sub && h('div', { class: 'v2' }, sub)));
+  }
+  function meter(label, value, { threshold, note } = {}) {
+    const v = clamp01(value);
+    return h('div', { class: 'meter' },
+      h('div', { class: 'top' }, h('span', {}, label, note && h('span', { class: 'note' }, ' · ' + note)),
+        h('span', {}, h('b', {}, pct(value)), threshold != null && h('span', { class: 'muted' }, ` · threshold ${pct(threshold)}`))),
+      h('div', { class: 'track', role: 'img', 'aria-label': `${label} ${pct(value)}${threshold != null ? ', threshold ' + pct(threshold) : ''}` },
+        h('div', { class: 'fill', style: `width:${v * 100}%` }),
+        threshold != null && h('div', { class: 'mark', style: `left:calc(${clamp01(threshold) * 100}% - 1px)` })));
+  }
+  function section(title, caption, ...content) {
+    return h('div', { class: 'section' }, h('h3', {}, title), caption && h('p', { class: 'cap' }, caption), ...content);
+  }
+  function kv(rows) {
+    rows = rows.filter(([, v]) => v != null && v !== '' && v !== '—');
+    return rows.length ? h('table', { class: 'kv' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v instanceof Node ? v : String(v))))) : '';
+  }
+  function dataTable(rows, cols) {
+    if (!Array.isArray(rows) || !rows.length) return '';
+    cols = cols || [...new Set(rows.slice(0, 8).flatMap(r => Object.keys(r || {})))].slice(0, 8);
+    const cell = v => v instanceof Node ? v : isScalar(v) ? (typeof v === 'number' ? (Number.isInteger(v) ? v : String(+v.toFixed(3))) : v == null ? '—' : String(v)) : JSON.stringify(v);
+    return h('div', { class: 'tbl-wrap' }, h('table', { class: 'dt' },
+      h('thead', {}, h('tr', {}, cols.map(c => h('th', {}, typeof c === 'string' ? pretty(c) : c.label)))),
+      h('tbody', {}, rows.map(r => h('tr', {}, cols.map(c => h('td', {}, cell(typeof c === 'string' ? r[c] : c.get(r)))))))));
+  }
+  function rawJson(r) { return h('details', { class: 'raw' }, h('summary', {}, 'Full response'), h('pre', {}, JSON.stringify(r, null, 2))); }
+  function withData(chart, rows, cols) { return h('div', {}, chart, h('details', { class: 'data' }, h('summary', {}, 'Data table'), dataTable(rows, cols))); }
+
+  function bars(items, { max, fmt = v => v } = {}) {
+    max = max || Math.max(...items.map(i => Number(i.value) || 0), 1e-9);
+    return h('div', { class: 'bars' }, items.flatMap(it => {
+      const w = Math.max(0, Math.min(1, (Number(it.value) || 0) / max));
+      const track = h('div', { class: 'bt', tabindex: '0', 'aria-label': `${it.label}: ${fmt(it.value)}` },
+        h('div', { class: 'bf', style: `width:calc(${w} * (100% - 64px))` }), h('span', { class: 'bv' }, fmt(it.value)));
+      const tipText = [it.label, it.sub].filter(Boolean).join(' · ');
+      track.addEventListener('pointermove', e => showTip(e, fmt(it.value), tipText));
+      track.addEventListener('pointerleave', hideTip);
+      track.addEventListener('focus', () => showTip(centerOf(track), fmt(it.value), tipText));
+      track.addEventListener('blur', hideTip);
+      return [h('div', { class: 'bl' }, it.label, it.sub && h('small', {}, it.sub)), track];
+    }));
+  }
+
+  function niceTicks(a, b, n) {
+    if (b <= a) return [a];
+    const raw = (b - a) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw) || raw;
+    const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6));
+    return out;
+  }
+  function svgX(svgEl, ev, W) { const r = svgEl.getBoundingClientRect(); return (ev.clientX - r.left) * W / r.width; }
+
+  // Single-series line over time (0–100 %), optional threshold and highlighted band; crosshair + tooltip.
+  function lineChart(pts, { threshold, thresholdLabel = 'Threshold', band, xFmt = v => v + ' s', aria = 'Risk over time' } = {}) {
+    pts = pts.filter(p => p.x != null && p.y != null).sort((a, b) => a.x - b.x);
+    if (!pts.length) return '';
+    const W = 640, H = 200, m = { l: 40, r: threshold != null ? 96 : 18, t: 18, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const x0 = pts[0].x, x1 = pts[pts.length - 1].x;
+    const X = v => m.l + (x1 === x0 ? iw / 2 : (v - x0) / (x1 - x0) * iw);
+    const Y = v => m.t + ih - Math.max(0, Math.min(100, v)) / 100 * ih;
+    const root = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': aria });
+    for (const t of [0, 25, 50, 75, 100]) {
+      root.append(s('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid' }));
+      root.append(s('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end' }, t + '%'));
+    }
+    for (const v of niceTicks(x0, x1, 6)) root.append(s('text', { x: X(v), y: H - 6, 'text-anchor': 'middle' }, xFmt(v)));
+    if (band && band.x0 != null && band.x1 != null) {
+      root.append(s('rect', { x: X(band.x0), y: m.t, width: Math.max(2, X(band.x1) - X(band.x0)), height: ih, class: 'band' }));
+      root.append(s('text', { x: X(band.x0) + 4, y: m.t - 6 }, band.label));
+    }
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join('');
+    root.append(s('path', { d: d + `L${X(pts[pts.length - 1].x).toFixed(1)},${Y(0)}L${X(pts[0].x).toFixed(1)},${Y(0)}Z`, class: 'area' }));
+    if (threshold != null) {
+      root.append(s('line', { x1: m.l, x2: W - m.r, y1: Y(threshold), y2: Y(threshold), class: 'ref' }));
+      root.append(s('text', { x: W - m.r + 6, y: Y(threshold) + 4 }, `${thresholdLabel} ${Math.round(threshold)}%`));
+    }
+    root.append(s('path', { d, class: 'line' }));
+    const pk = pts.reduce((a, b) => b.y > a.y ? b : a);
+    root.append(s('circle', { cx: X(pk.x), cy: Y(pk.y), r: 4, class: 'dot' }));
+    root.append(s('text', { x: X(pk.x), y: Y(pk.y) - 9, 'text-anchor': 'middle', class: 'dlabel' }, 'peak ' + pk.y.toFixed(0) + '%'));
+    const ch = s('line', { y1: m.t, y2: m.t + ih, class: 'crosshair', visibility: 'hidden' });
+    const hd = s('circle', { r: 4, class: 'dot hl', visibility: 'hidden' });
+    const hit = s('rect', { x: m.l - 6, y: m.t, width: iw + 12, height: ih, class: 'hit', tabindex: '0', 'aria-label': aria + ': use arrow keys to read values' });
+    root.append(ch, hd, hit);
+    let idx = -1;
+    const place = (i, ev) => {
+      idx = Math.max(0, Math.min(pts.length - 1, i)); const p = pts[idx];
+      ch.setAttribute('x1', X(p.x)); ch.setAttribute('x2', X(p.x)); hd.setAttribute('cx', X(p.x)); hd.setAttribute('cy', Y(p.y));
+      ch.setAttribute('visibility', 'visible'); hd.setAttribute('visibility', 'visible');
+      showTip(ev || centerOf(hd), p.y.toFixed(1) + '%', p.label || xFmt(p.x));
+    };
+    hit.addEventListener('pointermove', ev => {
+      const sx = svgX(root, ev, W); let best = 0;
+      pts.forEach((p, i) => { if (Math.abs(X(p.x) - sx) < Math.abs(X(pts[best].x) - sx)) best = i; });
+      place(best, ev);
+    });
+    const leave = () => { ch.setAttribute('visibility', 'hidden'); hd.setAttribute('visibility', 'hidden'); hideTip(); };
+    hit.addEventListener('pointerleave', leave); hit.addEventListener('blur', leave);
+    hit.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); place(idx + (e.key === 'ArrowRight' ? 1 : -1)); } });
+    hit.addEventListener('focus', () => place(Math.max(idx, 0)));
+    return root;
+  }
+
+  // One dot per ensemble member on a 0–100 % axis, with the threshold.
+  function strip(values, threshold) {
+    const W = 640, H = 76, m = { l: 14, r: 14, t: 16, b: 22 }, iw = W - m.l - m.r;
+    const X = v => m.l + clamp01(v) * iw, base = H - m.b;
+    const root = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Ensemble member probabilities, ${values.length} models` });
+    root.append(s('line', { x1: m.l, x2: W - m.r, y1: base, y2: base, class: 'axis' }));
+    for (const t of [0, .25, .5, .75, 1]) root.append(s('text', { x: X(t), y: H - 6, 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, t * 100 + '%'));
+    if (threshold != null) {
+      root.append(s('line', { x1: X(threshold), x2: X(threshold), y1: m.t - 6, y2: base, class: 'ref' }));
+      root.append(s('text', { x: X(threshold) + 6, y: m.t - 2 }, `Threshold ${pct(threshold, 0)}`));
+    }
+    const sorted = values.map((v, i) => ({ v: Number(v), i })).sort((a, b) => a.v - b.v);
+    const lanes = [];
+    for (const d of sorted) {          // simple beeswarm: next free lane where dots don't overlap
+      let lane = 0; while (lanes[lane] != null && X(d.v) - lanes[lane] < 10) lane++;
+      lanes[lane] = X(d.v); d.lane = lane;
+    }
+    for (const d of sorted) {
+      const cy = base - 10 - d.lane * 10;
+      const dot = s('circle', { cx: X(d.v), cy, r: 4, class: 'dot' });
+      const hit = s('circle', { cx: X(d.v), cy, r: 10, class: 'hit', tabindex: '0', 'aria-label': `Model ${d.i + 1}: ${pct(d.v)}` });
+      hit.addEventListener('pointermove', e => showTip(e, pct(d.v), `Model ${d.i + 1}`));
+      hit.addEventListener('pointerleave', hideTip);
+      hit.addEventListener('focus', () => showTip(centerOf(dot), pct(d.v), `Model ${d.i + 1}`));
+      hit.addEventListener('blur', hideTip);
+      root.append(dot, hit);
+    }
+    return root;
+  }
+
+  // Blocks of frames, shaded by the share of ensemble members that selected each one (sequential ramp).
+  function blockStrip(sel) {
+    const blocks = sel.blocks || [];
+    const W = 640, H = 40, m = { l: 0, r: 0, t: 4, b: 16 };
+    const f0 = Math.min(...blocks.map(b => b.input_frames[0])), f1 = Math.max(...blocks.map(b => b.input_frames[1])) + 1;
+    const X = f => m.l + (f - f0) / Math.max(1, f1 - f0) * (W - m.l - m.r);
+    const root = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Selected frame blocks' });
+    for (const b of blocks) {
+      const fr = Number(b.selected_by_fraction_of_models) || 0;
+      const step = b.valid_frames ? Math.min(6, Math.round(fr * 6)) : 0;
+      const x = X(b.input_frames[0]), w = Math.max(2, X(b.input_frames[1] + 1) - x);
+      const label = `Frames ${b.input_frames[0]}–${b.input_frames[1]} · ${b.valid_frames} valid`;
+      const cell = s('rect', { x, y: m.t, width: w, height: H - m.t - m.b, class: 'cell', fill: `var(--seq-${step})`, tabindex: '0', 'aria-label': `${label}: selected by ${pct(fr, 0)} of models` });
+      cell.addEventListener('pointermove', e => showTip(e, `${pct(fr, 0)} of models`, label));
+      cell.addEventListener('pointerleave', hideTip);
+      cell.addEventListener('focus', () => showTip(centerOf(cell), `${pct(fr, 0)} of models`, label));
+      cell.addEventListener('blur', hideTip);
+      root.append(cell);
+    }
+    root.append(s('text', { x: 0, y: H - 3 }, `frame ${f0}`), s('text', { x: W, y: H - 3, 'text-anchor': 'end' }, `frame ${f1 - 1}`));
+    const key = h('div', { class: 'ramp-key' }, '0%', h('span', { class: 'sw' }, [0, 1, 2, 3, 4, 5, 6].map(i => h('i', { style: `background:var(--seq-${i})` }))), '100% of models selected the block');
+    return h('div', {}, root, key);
+  }
+
+  // ======================================================================= ASD · gait pace
+  async function npyInfo(file) {
+    const b = new Uint8Array(await file.slice(0, 2048).arrayBuffer());
+    if (b[0] !== 0x93 || String.fromCharCode(...b.slice(1, 6)) !== 'NUMPY') return null;
+    const major = b[6], len = major === 1 ? b[8] | (b[9] << 8) : (b[8] | (b[9] << 8) | (b[10] << 16) | (b[11] << 24)), off = major === 1 ? 10 : 12;
+    const head = new TextDecoder().decode(b.slice(off, off + len));
+    const shape = (head.match(/'shape':\s*\(([^)]*)\)/) || [])[1];
+    return { shape: shape ? shape.split(',').map(x => x.trim()).filter(Boolean).map(Number) : null, dtype: (head.match(/'descr':\s*'([^']*)'/) || [])[1] };
+  }
+
+  function buildGaitPace(id) {
+    let file = null, trainFps = 60, engine = null;
+    const result = resultPane(id);
+    const meta = h('div', {});
+    const isVideo = p => /\.(mp4|mov|avi|mkv|webm|m4v)$/i.test(p);
+    // A capture folder holds keypoints.npy and raw_capture.json: the JSON has the same keypoints plus
+    // their time stamps and the frame size, so it is the file to send.
+    function choose(list) {
+      const caps = list.filter(x => /(^|[\/_])raw_capture\.json$/i.test(x.path));   // raw_capture.json or <name>_raw_capture.json
+      if (caps.length > 1) return { error: `${caps.length} captures in this selection. Choose a single capture folder.` };
+      if (caps.length) return { ...caps[0], note: list.length > 1 ? `using ${caps[0].file.name} (keypoints with time stamps)` : '' };
+      const pick = list.find(x => /\.json$/i.test(x.path)) || list.find(x => isVideo(x.path)) || list.find(x => /\.npy$/i.test(x.path));
+      return pick || { error: 'No pose file here. Expected a capture folder, raw_capture.json, a .npy pose array or a walking video.' };
+    }
+    const dz = dropzone({ accept: '.npy,.json', label: 'Capture folder, raw_capture.json, pose array (.npy) or a walking video', folder: true, resolve: choose, onFile: f => { file = f; describe(); } });
+
+    // What the server will do with this clip: resample to the training rate, then pad or cut to 300.
+    function plan(T, srcFps, how, spanSecs) {
+      const parts = [];
+      let n = T;
+      if (srcFps) {
+        const secs = spanSecs != null ? spanSecs : (T - 1) / srcFps;   // real time stamps: first to last
+        if (Math.abs(srcFps - trainFps) / trainFps > 0.05) {
+          n = Math.floor(secs * trainFps + 1e-6) + 1;
+          parts.push(`${T} frames at ${+srcFps.toFixed(1)} fps (${how}, ${secs.toFixed(1)} s) → resampled to ${trainFps} fps: ${n} frames.`);
+        } else parts.push(`${T} frames at ${+srcFps.toFixed(1)} fps (${how}).`);
+      } else parts.push(`${T} frames, frame rate unknown: ${trainFps} fps is assumed.`);
+      parts.push(n > 300 ? ` The first 300 (${(300 / trainFps).toFixed(1)} s) are scored.` : n < 300 ? ' Zero-padded to 300, as PACE does for video.' : '');
+      const out = [h('p', { class: 'hint' }, ...parts)];
+      if (srcFps && srcFps < 30) out.push(notice('warn', `Recorded at ${+srcFps.toFixed(1)} fps; PACE was trained on ${trainFps} fps. Resampling cannot recover movement faster than ${(srcFps / 2).toFixed(1)} Hz, so the score is less reliable.`));
+      return out;
+    }
+    let describing = 0;
+    async function describe() {
+      const run = ++describing;
+      const put = (...nodes) => { if (run === describing) meta.replaceChildren(...nodes); };
+      put();
+      if (!file) return;
+      if (/\.npy$/i.test(file.name)) {
+        const inf = await npyInfo(file);
+        if (!inf || !inf.shape) return put(notice('warn', 'This does not look like a NumPy .npy file.'));
+        const sh = inf.shape, head = h('p', { class: 'hint' }, `Array ${sh.join(' × ')} · ${inf.dtype || ''}`);
+        if (engine === 'legacy') return put(head, !(sh.length === 3 && sh[1] === 33) ? notice('warn', `The legacy PACE engine expects (frames, 33, 3); this file is (${sh.join(', ')}).`) : '');
+        const ok3 = sh.length === 3 && sh[1] === 33 && sh[2] >= 2, ok2 = sh.length === 2 && [66, 99, 132].includes(sh[1]);
+        if (!ok3 && !ok2) return put(head, notice('warn', `Expected MediaPipe landmarks (frames, 33, 2/3/4); this file is (${sh.join(', ')}).`));
+        return put(head, h('p', { class: 'hint' }, `${sh[0]} frames.`));
+      }
+      if (/\.json$/i.test(file.name)) {
+        if (file.size > 64 * 1048576) return put(h('p', { class: 'hint' }, 'Large JSON: it is checked on the server.'));
+        let d; try { d = JSON.parse(await file.text()); } catch { return put(notice('warn', 'This file is not valid JSON.')); }
+        const kp = d && d.keypoints;
+        if (!Array.isArray(kp) || !Array.isArray(kp[0]) || kp[0].length !== 33) return put(notice('warn', 'Expected a capture JSON with "keypoints": frames × 33 × (2–4), like raw_capture.json.'));
+        const ts = Array.isArray(d.timestamps) && d.timestamps.length === kp.length ? d.timestamps.map(Number) : null;
+        const steps = ts ? ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b) : null;
+        const tsFps = steps && steps.length && steps[steps.length >> 1] > 0 ? 1000 / steps[steps.length >> 1] : null;
+        const nominal = d.meta && Number(d.meta.fps_nominal) > 0 ? Number(d.meta.fps_nominal) : null;
+        const [srcFps, how] = tsFps ? [tsFps, 'time stamps'] : nominal ? [nominal, 'file, nominal'] : [null, ''];
+        const res = d.meta && Array.isArray(d.meta.resolution) ? ` · ${d.meta.resolution.join('×')}` : '';
+        const span = how === 'time stamps' ? (ts[ts.length - 1] - ts[0]) / 1000 : null;
+        return put(h('p', { class: 'hint' }, `Capture: ${kp.length} × 33 × ${kp[0][0].length}${res}`), ...plan(kp.length, srcFps, how, span));
+      }
+      put(h('p', { class: 'hint' }, `Video: its frame rate is read from the file and resampled to ${trainFps} fps if needed.`));
+    }
+
+    const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      if (!file) { result.show(notice('warn', 'Choose a pose file first.')); return; }
+      const fd = new FormData(); fd.append('file', file, file.name);
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 600000 }), renderPace);
+    });
+    const input = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Recording')),
+      dz.el, meta, h('div', { class: 'actions' }, runBtn, runStatus));
+    return {
+      el: shell(id, input, result.el),
+      onInfo(info) {
+        const ins = info.inputs || {};
+        const acc = ins.accept || ['.npy'];
+        engine = info.engine; trainFps = Number(ins.training_fps) || 60;
+        const kinds = [acc.includes('.json') && 'capture folder', acc.includes('.json') && 'raw_capture.json', 'pose array (.npy)', acc.some(a => !['.npy', '.json'].includes(a)) && 'a walking video'].filter(Boolean);
+        dz.setAccept(acc.join(','), kinds.join(', ').replace(/, ([^,]*)$/, ' or $1').replace(/^./, c => c.toUpperCase()));
+        describe();
+      },
+    };
+  }
+
+  function renderPace(r) {
+    const p = num(r.prob_asd), thr = num(r.threshold);
+    const pos = String(r.prediction).toUpperCase() === 'ASD';
+    const sub = [`P(ASD) ${pct(p)}`, thr != null && `threshold ${pct(thr)}`, r.probability_sd != null && `±${pct(r.probability_sd)} across ${r.n_models} models`].filter(Boolean).join(' · ');
+    const out = [verdict(pos ? 'crit' : 'good', pos ? 'Above threshold — ASD-like gait pattern' : 'Below threshold — typical gait pattern', sub),
+      meter('P(ASD)', p, { threshold: thr })];
+    (r.warnings || []).forEach(w => out.push(notice('warn', w)));
+    if (r.risk_level) out.push(meter('Consensus across folds', num(r.consensus_agreement) > 1 ? num(r.consensus_agreement) / 100 : r.consensus_agreement, { note: `risk level ${r.risk_level}` }));
+
+    if (Array.isArray(r.member_probabilities) && r.member_probabilities.length > 1)
+      out.push(section('Ensemble spread', `Each dot is one of the ${r.member_probabilities.length} checkpoints. A wide spread means they disagree on this recording.`,
+        withData(strip(r.member_probabilities, thr), r.member_probabilities.map((v, i) => ({ model: i + 1, probability: v })))));
+
+    const trace = (r.temporal_event_trace || []).map(w => ({ x: num(w.t_start_sec), y: num(w.risk_pct), label: `${fix(w.t_start_sec, 1)}–${fix(w.t_end_sec, 1)} s` }));
+    if (trace.length) {
+      const bw = r.biomarker_window || {};
+      out.push(section('Risk over time', `Window-level risk across the ${r.n_windows || trace.length} windows PACE scanned.`,
+        withData(lineChart(trace, { band: bw.start_sec != null ? { x0: num(bw.start_sec), x1: num(bw.end_sec), label: 'highest-risk segment' } : null }),
+          r.temporal_event_trace, ['t_start_sec', 't_end_sec', 'risk_pct'])));
+    }
+    if (r.selection && Array.isArray(r.selection.blocks) && r.selection.blocks.length) {
+      const sel = r.selection;
+      out.push(section('Segments the networks selected',
+        sel.selection_is_trivial ? 'Every valid block was kept (the clip is shorter than the selection budget), so the selection carries no information here.'
+          : `Blocks of ${sel.block_size} frames; each network keeps its top ${sel.budget_blocks}. Low agreement means the selection is not stable for this clip.`,
+        withData(blockStrip(sel), sel.blocks, ['block', { label: 'Frames', get: b => b.input_frames.join('–') }, 'valid_frames', 'selected_by_fraction_of_models', 'mean_gate_score'])));
+    }
+    if (r.attribution) {
+      const a = r.attribution;
+      const items = o => Object.entries(o || {}).map(([k, v]) => ({ label: pretty(k), value: v }));
+      out.push(section('What the networks were sensitive to', a.note || '',
+        h('div', { class: 'small muted', style: 'margin:4px 0 8px' }, 'Signal stream'), bars(items(a.stream_share), { max: 1, fmt: v => pct(v, 0) }),
+        h('div', { class: 'small muted', style: 'margin:16px 0 8px' }, 'Body region (velocity and acceleration)'), bars(items(a.region_share_velocity_acceleration), { max: 1, fmt: v => pct(v, 0) })));
+    }
+    if (Array.isArray(r.fold_details) && r.fold_details.length) out.push(section('Per-fold results', '', dataTable(r.fold_details)));
+    if (r.motion_analysis && typeof r.motion_analysis === 'object' && Object.keys(r.motion_analysis).length)
+      out.push(section('Motion analysis', '', kv(Object.entries(r.motion_analysis).filter(([, v]) => isScalar(v)).map(([k, v]) => [pretty(k), typeof v === 'number' ? fix(v, 3) : v]))));
+    out.push(rawJson(r));
+    return out;
+  }
+
+  // ======================================================================= ASD · gait skeletal
+  function buildGaitSkeletal(id) {
+    let file = null;
+    const result = resultPane(id);
+    const meta = h('div', {});
+    const fps = h('input', { type: 'number', value: '30', min: '1', max: '1000', step: '1', style: 'max-width:120px' });
+    const dz = dropzone({ accept: '.csv,.txt', label: 'Skeleton CSV: timestamp + 25 joints × (x, y, z)', onFile: f => { file = f; describe(); } });
+    async function describe() {
+      meta.replaceChildren(); if (!file) return;
+      const text = await file.slice(0, Math.min(file.size, 4 * 1024 * 1024)).text();
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      if (!lines.length) { meta.append(notice('warn', 'The file is empty.')); return; }
+      const cols = lines[0].split(/[,;\t]/).length, headerRow = isNaN(Number(lines[0].split(/[,;\t]/)[0]));
+      const rows = file.size > text.length ? `~${Math.round(file.size / (text.length / lines.length)).toLocaleString()}` : (lines.length - (headerRow ? 1 : 0)).toLocaleString();
+      meta.append(h('p', { class: 'hint' }, `${rows} rows · ${cols} columns${headerRow ? ' · header row' : ''}`));
+      if (cols !== 76 && cols !== 75) meta.append(notice('warn', `Expected 76 columns (timestamp + 75 coordinates); this file has ${cols}.`));
+    }
+    const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      if (!file) { result.show(notice('warn', 'Choose a skeleton CSV first.')); return; }
+      const fd = new FormData(); fd.append('file', file, file.name); fd.append('fps', fps.value || '30');
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 600000 }), renderSkeletal);
+    });
+    const input = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Recording')),
+      dz.el, meta,
+      h('label', { class: 'lbl' }, 'Frame rate (used when the file has no usable timestamps)'), h('div', { class: 'row' }, fps, h('span', { class: 'muted small' }, 'fps')),
+      h('p', { class: 'hint' }, 'NTU / Kinect 25-joint skeleton, one row per frame.'),
+      h('div', { class: 'actions' }, runBtn, runStatus));
+    return { el: shell(id, input, result.el) };
+  }
+
+  function renderSkeletal(r) {
+    const p = num(r.prob_asd), thr = num(r.threshold);
+    const pos = String(r.prediction).toUpperCase() === 'ASD';
+    const kind = r.borderline ? 'warn' : pos ? 'crit' : 'good';
+    const title = r.borderline ? 'Borderline — close to the decision line' : pos ? 'Atypical — ASD-like gait pattern' : 'Typical gait pattern';
+    const sub = [`P(ASD) ${pct(p)}`, thr != null && `threshold ${pct(thr)}`, r.severity, r.primary_region && `main driver: ${r.primary_region}`].filter(Boolean).join(' · ');
+    const out = [verdict(kind, title, sub), meter('P(ASD)', p, { threshold: thr })];
+    if (r.hc_risk != null) out.push(meter('Biomechanics stream', r.hc_risk));
+    if (r.embedding_risk != null) out.push(meter('MS-G3D stream', r.embedding_risk));
+    const warns = (r.quality && r.quality.warnings) || [];
+    warns.forEach(w => out.push(notice('warn', w)));
+
+    const tl = (r.timeline || []).map(t => ({ x: parseFloat(t.timestamp), y: num(t.risk_score) * 100 }));
+    if (tl.length) out.push(section('Risk over time', 'Window-level risk across the recording.', withData(lineChart(tl, { threshold: thr != null ? thr * 100 : null, xFmt: v => v + ' s' }), r.timeline, ['timestamp', 'risk_score'])));
+
+    const asym = r.bilateral_asymmetry || [];
+    if (asym.length) out.push(section('Left–right coordination', 'Coordination of each bilateral pair against the typical reference. Reduced pairs are flagged.',
+      dataTable(asym, ['pair', 'coordination', 'typical', 'deficit', { label: 'Status', get: a => statusTag(a.status === 'reduced' ? 'warn' : 'good', a.status === 'reduced' ? 'Reduced' : 'Typical') }])));
+
+    const reg = r.regional_breakdown || [];
+    if (reg.length) out.push(section('Body regions', 'Share of the decision attributed to each region.',
+      bars(reg.map(x => ({ label: x.name, value: x.contribution_pct, sub: x.status === 'Elevated' ? 'elevated' : null })), { max: 100, fmt: v => fix(v, 1) + '%' })));
+
+    const find = r.kinematic_findings || [];
+    if (find.length) out.push(section('Kinematic findings', 'Measures that differ most from the typical reference.',
+      dataTable(find, ['marker', 'aspect', 'region', 'patient_value', 'typical_value', 'z_score', 'direction'])));
+    const mk = r.top_kinematic_markers || [];
+    if (mk.length) out.push(section('Top markers', '', bars(mk.map(x => ({ label: x.marker || x.metric, value: x.contribution_pct, sub: x.region })), { max: 100, fmt: v => fix(v, 1) + '%' })));
+
+    const im = r.input_meta || {}, rs = r.result_stability || {};
+    out.push(section('Details', '', kv([['Decision mode', r.decision_mode], ['Frames', r.input && r.input.frames],
+      ['Frame rate', r.input ? `${fix(r.input.fps, 1)} fps (${r.input.fps_source === 'file' ? 'from timestamps' : 'from the form'})` : null],
+      ['Windows analysed', im.windows_analyzed], ['Out-of-distribution score', im.ood_score], ['Result consistency', rs.consistency],
+      ['File', r.file], ['Time', r.seconds != null ? r.seconds + ' s' : null]])));
+    out.push(rawJson(r));
+    return out;
+  }
+
+  // ======================================================================= ASD · eye tracking (GazeTrack)
+  const EYE_REQUIRED = ['RecordingTime [ms]', 'Category Right', 'Pupil Diameter Left [mm]', 'Pupil Diameter Right [mm]',
+    'Blink ID', 'Head Pitch [deg]', 'Head Yaw [deg]', 'TrialStartMs'];
+  const EYE_OUTCOME = {
+    'REFER': ['crit', 'Refer for formal assessment'],
+    'BORDERLINE': ['warn', 'Indeterminate — clinical judgement advised'],
+    'NO REFER': ['good', 'No referral indicated on this measure'],
+    'NOT ASSESSABLE': ['idle', 'Cannot be assessed by this model'],
+  };
+
+  function buildEye(id) {
+    let file = null;
+    const result = resultPane(id);
+    const meta = h('div', {});
+    const dz = dropzone({ accept: '.csv,.txt', label: 'Eye-tracker session CSV, one participant', onFile: f => { file = f; describe(); } });
+    async function describe() {
+      meta.replaceChildren(); if (!file) return;
+      const text = await file.slice(0, Math.min(file.size, 2 * 1024 * 1024)).text();
+      const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'));
+      if (!lines.length) { meta.append(notice('warn', 'The file is empty.')); return; }
+      const cols = lines[0].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+      const rows = file.size > text.length ? `~${Math.round(file.size / (text.length / lines.length)).toLocaleString()}` : (lines.length - 1).toLocaleString();
+      meta.append(h('p', { class: 'hint' }, `${rows} samples · ${cols.length} columns`));
+      if (!cols.some(c => /^Point of Regard (Right|Left) X/.test(c))) meta.append(notice('warn', 'No gaze columns (Point of Regard …) found. This does not look like an eye-tracker session.'));
+      else { const miss = EYE_REQUIRED.filter(c => !cols.includes(c)); if (miss.length) meta.append(notice('warn', 'Missing columns the model needs: ' + miss.join(', ') + '.')); }
+    }
+    const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      if (!file) { result.show(notice('warn', 'Choose a session CSV first.')); return; }
+      const fd = new FormData(); fd.append('file', file, file.name);
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 300000 }), renderEye);
+    });
+    const input = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Session')),
+      dz.el, meta, h('div', { class: 'actions' }, runBtn, runStatus));
+    return { el: shell(id, input, result.el) };
+  }
+
+  // Score on the three screening bands, with a pin at the score.
+  function bandScale(p, lo, hi) {
+    const band = p >= hi ? 2 : p < lo ? 0 : 1;
+    const w = [lo, hi - lo, 1 - hi].map((x, i) => `flex:0 0 calc(${x * 100}% - ${i === 1 ? 2 : 1}px)`);
+    return h('div', { role: 'img', 'aria-label': `Screening score ${fix(p)}: ${['no referral', 'indeterminate', 'refer'][band]} band (indeterminate ${fix(lo)}–${fix(hi)})` },
+      h('div', { class: 'bandbar' },
+        h('div', { class: 'z good', style: w[0] }), h('div', { class: 'z warn', style: w[1] }), h('div', { class: 'z crit', style: w[2] }),
+        h('div', { class: 'pin', style: `left:${clamp01(p) * 100}%` }), h('div', { class: 'pv', style: `left:${Math.min(97, Math.max(3, clamp01(p) * 100))}%` }, fix(p))),
+      h('div', { class: 'bandlbl' }, ['No referral', 'Indeterminate', 'Refer'].map((t, i) =>
+        h('div', { class: i === band ? 'on' : '', style: `flex:0 0 ${[lo, hi - lo, 1 - hi][i] * 100}%` }, t))));
+  }
+
+  // Diverging bars: standard deviations from the typical (development-cohort) value.
+  function zBars(items) {
+    const lim = Math.max(3, Math.ceil(Math.max(...items.map(i => Math.abs(i.z)))));
+    const rows = items.flatMap(it => {
+      const w = Math.min(1, Math.abs(it.z) / lim) * 50;
+      const dir = it.z > 0 ? 'higher than typical' : 'lower than typical';
+      const val = (it.z > 0 ? '+' : '') + fix(it.z, 1) + ' SD';
+      const t = h('div', { class: 'zt', tabindex: '0', 'aria-label': `${it.label}: ${val}, ${dir}` },
+        h('div', { class: 'zf ' + (it.z >= 0 ? 'pos' : 'neg'), style: `width:${w}%` }));
+      const tipText = [it.label, dir, it.sub].filter(Boolean).join(' · ');
+      t.addEventListener('pointermove', e => showTip(e, val, tipText)); t.addEventListener('pointerleave', hideTip);
+      t.addEventListener('focus', () => showTip(centerOf(t), val, tipText)); t.addEventListener('blur', hideTip);
+      return [h('div', { class: 'bl' }, it.label, it.sub && h('small', {}, it.sub)), t, h('div', { class: 'zv' }, val)];
+    });
+    return h('div', {}, h('div', { class: 'zbars' }, rows),
+      h('div', { class: 'zaxis' }, h('div', {}), h('div', {}, h('span', {}, `−${lim}`), h('span', {}, 'typical'), h('span', {}, `+${lim} SD`)), h('div', {})));
+  }
+
+  function renderEye(r) {
+    const [kind, title] = EYE_OUTCOME[r.outcome] || ['idle', String(r.outcome)];
+    const b = r.bands || {}, lo = num(b.no_refer_below) ?? 0.42, hi = num(b.refer_at_or_above) ?? 0.55;
+    const assessable = r.outcome !== 'NOT ASSESSABLE';
+    const sub = [assessable ? `Screening score ${fix(r.score)}` : `Out of model range: largest deviation ${fix(r.max_abs_z, 1)} SD (limit ${fix(r.ood_threshold, 1)})`,
+      r.n_trials != null && `${r.n_trials} trials`, `data sufficiency ${fix(r.data_sufficiency)}`].filter(Boolean).join(' · ');
+    const out = [verdict(kind, title, sub)];
+    if (assessable) out.push(bandScale(num(r.score), lo, hi));
+    if (r.low_quality) out.push(notice('warn', `Low recording quality: data sufficiency ${fix(r.data_sufficiency)} is below the validated range (${fix(r.quality_flag_below)}). Interpret with caution, or re-record.`));
+
+    const tf = r.top_features || [];
+    if (tf.length) out.push(section(assessable ? 'What drove this result' : 'Largest departures from typical',
+      'Standard deviations from the typical value in the development cohort.',
+      withData(zBars(tf.map(f => ({ label: f.label, sub: f.description, z: num(f.std_dev_from_typical) || 0 }))), tf,
+        [{ label: 'Feature', get: f => f.label }, { label: 'SD from typical', get: f => f.std_dev_from_typical }, { label: 'Measures', get: f => f.description }])));
+
+    if (r.report_html) {
+      const url = () => URL.createObjectURL(new Blob([r.report_html], { type: 'text/html;charset=utf-8' }));
+      out.push(section('Clinician report', '', h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: () => { const u = url(); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); } }, 'Open report'),
+        h('button', { class: 'btn', onclick: () => { const a = h('a', { href: url(), download: `screening-report-${new Date().toISOString().slice(0, 10)}.html` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } }, 'Download report'))));
+    }
+    out.push(h('p', { class: 'hint' }, 'Screening aid, not a diagnosis. A non-elevated result does not exclude autism.'));
+    const { report_html, ...rest } = r;
+    out.push(rawJson(rest));
+    return out;
+  }
+
+  // ======================================================================= Schizophrenia · eye tracking
+  const SZ_FALLBACK = ["fv_fnum_mean", "fv_fdur_mean", "fv_snum_mean", "fv_sdur_mean", "fv_samp_mean", "fv_spv_mean", "fv_sav_mean", "fv_spl_mean", "fv_disp_mean", "HS4_Mean_H_logSNR", "HS4_Mean_H_RMSE", "HS4_Mean_H_gain", "HS4_FixNum", "HS4_FixDur", "HS4_SacNum", "HS4_SacDur", "HS4_SacAmp", "HS4_SacPV", "HS4_SacAV", "LS2_Mean_H_logSNR", "LS2_Mean_H_RMSE", "LS2_Mean_H_gain", "LS2_Mean_V_logSNR", "LS2_Mean_V_RMSE", "LS2_Mean_V_gain", "LS2_FixNum", "LS2_FixDur", "LS2_SacNum", "LS2_SacDur", "LS2_SacAmp", "LS2_SacPV", "LS2_SacAV", "LS4_Mean_H_logSNR", "LS4_Mean_H_RMSE", "LS4_Mean_H_gain", "LS4_Mean_V_logSNR", "LS4_Mean_V_RMSE", "LS4_Mean_V_gain", "LS4_FixNum", "LS4_FixDur", "LS4_SacNum", "LS4_SacDur", "LS4_SacAmp", "LS4_SacPV", "LS4_SacAV", "fix_fs_fn", "fix_fs_fd", "fix_fs_sn", "fix_fs_sa", "fix_fs_spl", "fix_fd_fn", "fix_fd_fd", "fix_fd_sn", "fix_fd_sa", "fix_fd_spl", "antisaccade_error_rate", "antisaccade_correction_error_rate", "antisaccade_latency", "antisaccade_accuracy"];
+  // Feature values from JSON text: { "features": { name: value } } or a flat { name: value } object.
+  function featuresOf(text) {
+    const o = JSON.parse(text || '{}');
+    const f = o && typeof o.features === 'object' && !Array.isArray(o.features) ? o.features : o;
+    if (!f || typeof f !== 'object' || Array.isArray(f)) throw new Error('expected an object of feature values');
+    return f;
+  }
+
+  function buildSchizo(id) {
+    let names = SZ_FALLBACK.slice();
+    const result = resultPane(id);
+    const json = h('textarea', { class: 'code', id: 'sz-json', spellcheck: 'false', 'aria-label': 'Features as JSON',
+      placeholder: '{\n  "features": {\n    "fv_fnum_mean": 21.4,\n    "fv_fdur_mean": 245.2\n  }\n}' });
+    const filled = h('span', { class: 'small muted' });
+    function count() {
+      try { const v = featuresOf(json.value); filled.textContent = `${names.filter(n => v[n] != null && v[n] !== '').length} of ${names.length} features`; }
+      catch { filled.textContent = json.value.trim() ? 'Invalid JSON' : `0 of ${names.length} features`; }
+    }
+    const put = vals => { json.value = JSON.stringify({ features: vals }, null, 2); count(); };
+    json.addEventListener('input', count);
+    const dz = dropzone({ accept: '.json,application/json', label: 'Feature file (.json)', onFile: async f => {
+      if (!f) return;
+      let vals; try { vals = featuresOf(await f.text()); } catch (e) { result.show(notice('warn', `${f.name} is not valid JSON: ${e.message}`)); return; }
+      if (!names.some(k => k in vals)) { result.show(notice('warn', `${f.name} has none of the ${names.length} feature names.`)); return; }
+      put(vals);
+    } });
+    const sampleBtn = h('button', { class: 'link small' }, 'Load sample');
+    sampleBtn.addEventListener('click', async () => {
+      try { const r = await api(id, endpoint(id, 'sample', '/sample')); put(r.features || r); }
+      catch (e) { result.show(notice('crit', e.message)); }
+    });
+    const formatBtn = h('button', { class: 'link small' }, 'Format');
+    formatBtn.addEventListener('click', () => { try { put(featuresOf(json.value)); } catch (e) { result.show(notice('warn', 'Invalid JSON: ' + e.message)); } });
+    const runBtn = h('button', { class: 'btn primary' }, 'Classify');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      let feats; try { feats = featuresOf(json.value); } catch (e) { result.show(notice('warn', 'Invalid JSON: ' + e.message)); return; }
+      if (!Object.keys(feats).length) { result.show(notice('warn', 'Add a feature file, paste the features, or load the sample.')); return; }
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/predict'), { method: 'POST', json: { features: feats }, timeout: 60000 }), r => renderSchizo(r, names));
+    });
+    count();
+    const input = h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Ocular features'), filled, h('span', { class: 'grow' })),
+      dz.el,
+      h('div', { class: 'row', style: 'margin:14px 0 8px; gap:16px' }, h('label', { class: 'lbl', for: 'sz-json', style: 'margin:0' }, 'JSON'), h('span', { class: 'grow' }),
+        sampleBtn, formatBtn, h('button', { class: 'link small', onclick: () => { json.value = ''; count(); } }, 'Clear')),
+      json,
+      h('div', { class: 'actions' }, runBtn, runStatus));
+    return {
+      el: shell(id, input, result.el),
+      async onInfo(info) {
+        if (info.status !== 'ready' || names !== SZ_FALLBACK && names.length) return;
+        try { const f = await api(id, endpoint(id, 'features', '/features')); if (Array.isArray(f.features) && f.features.length) { names = f.features; count(); } } catch { }
+      },
+    };
+  }
+
+  function renderSchizo(r, names) {
+    const pred = r.prediction || {};
+    const label = String(pred.label || r.predicted_label || '—');
+    const sz = /schiz/i.test(label);
+    const probs = r.class_probabilities || {};
+    const missing = r.missing_features || [];
+    const out = [verdict(sz ? 'crit' : /health/i.test(label) ? 'good' : 'idle', label, `confidence ${pct(pred.confidence ?? r.confidence)}`),
+      section('Class probabilities', '', bars(Object.entries(probs).map(([k, v]) => ({ label: k, value: v })), { max: 1, fmt: v => pct(v) }))];
+    if (missing.length) out.push(notice('warn', `${missing.length} of ${names.length} features were missing and filled in by the model. `,
+      missing.length <= 12 ? missing.join(', ') : missing.slice(0, 12).join(', ') + ` and ${missing.length - 12} more`));
+    out.push(section('Details', '', kv([['Model file', r.model_source], ['Features used', `${names.length - missing.length} of ${names.length}`]])));
+    out.push(rawJson(r));
+    return out;
+  }
+
+  // ======================================================================= Depression · speech
+  async function toWav16k(blob) {
+    const buf = await blob.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
+    let decoded; try { decoded = await ctx.decodeAudioData(buf.slice(0)); } finally { ctx.close && ctx.close(); }
+    const rate = 16000, len = Math.max(1, Math.ceil(decoded.duration * rate));
+    const off = new OfflineAudioContext(1, len, rate);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const v = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    return { blob: new Blob([v], { type: 'audio/wav' }), seconds: decoded.duration };
+  }
+
+  function buildDepression(id) {
+    const result = resultPane(id);
+    const qaList = h('div', {});
+    const addQa = (q = '', a = '') => {
+      const box = h('div', { class: 'qa' },
+        h('div', { class: 'row' }, h('label', { class: 'lbl grow', style: 'margin:0 0 6px' }, 'Interviewer'), h('button', { class: 'link small', onclick: () => box.remove() }, 'Remove')),
+        h('input', { type: 'text', class: 'q', value: q, placeholder: 'Question asked' }),
+        h('label', { class: 'lbl' }, 'Participant'), h('textarea', { class: 'a', placeholder: 'What the participant said' }, a));
+      qaList.append(box);
+    };
+    addQa('How have you been feeling over the last two weeks?'); addQa('How have you been sleeping?');
+
+    const clips = [];
+    const clipList = h('ul', { class: 'clips' });
+    const audioErr = h('div', {});
+    const renderClips = () => clipList.replaceChildren(...clips.map((c, i) => h('li', {}, h('span', {}, c.name), h('audio', { controls: true, src: c.url }),
+      h('span', { class: 'muted small' }, c.seconds.toFixed(1) + ' s'), h('button', { class: 'link small', onclick: () => { URL.revokeObjectURL(c.url); clips.splice(i, 1); renderClips(); } }, 'Remove'))));
+    async function addClip(blob, name) {
+      try { const { blob: wav, seconds } = await toWav16k(blob); clips.push({ blob: wav, name: name.replace(/\.[^.]+$/, '') + '.wav', url: URL.createObjectURL(wav), seconds }); renderClips(); audioErr.replaceChildren(); }
+      catch (e) { audioErr.replaceChildren(notice('warn', `Could not decode ${name} in this browser. Try WAV or MP3.`)); }
+    }
+    const fileIn = h('input', { type: 'file', accept: 'audio/*', multiple: true, hidden: true });
+    fileIn.addEventListener('change', async () => { for (const f of fileIn.files) await addClip(f, f.name); fileIn.value = ''; });
+    const recState = h('span', { class: 'muted small', style: 'display:inline-flex;align-items:center;gap:6px' });
+    const recBtn = h('button', { class: 'btn' }, 'Record');
+    let rec = null, chunks = [], t0 = 0, timer = null;
+    recBtn.addEventListener('click', async () => {
+      if (rec) { rec.stop(); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { audioErr.replaceChildren(notice('warn', 'Recording needs https:// or localhost. Upload a file instead.')); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        rec = new MediaRecorder(stream); chunks = [];
+        rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+        rec.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop()); clearInterval(timer); recBtn.textContent = 'Record'; recState.textContent = 'Converting…';
+          const b = new Blob(chunks, { type: rec.mimeType || 'audio/webm' }); rec = null;
+          await addClip(b, `recording-${clips.length + 1}`); recState.textContent = '';
+        };
+        rec.start(); t0 = Date.now(); recBtn.textContent = 'Stop';
+        timer = setInterval(() => recState.replaceChildren(h('span', { class: 'rec-dot' }), `${Math.round((Date.now() - t0) / 1000)} s`), 250);
+      } catch (e) { audioErr.replaceChildren(notice('warn', 'Microphone unavailable: ' + e.message)); }
+    });
+
+    const runBtn = h('button', { class: 'btn primary' }, 'Assess');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      const turns = [];
+      qaList.querySelectorAll('.qa').forEach(b => {
+        const q = $('.q', b).value.trim(), a = $('.a', b).value.trim();
+        if (q) turns.push({ speaker: 'interviewer', text: q }); if (a) turns.push({ speaker: 'participant', text: a });
+      });
+      if (!turns.some(t => t.speaker === 'participant')) { result.show(notice('warn', 'Add at least one participant answer.')); return; }
+      const fd = new FormData(); fd.append('turns', JSON.stringify(turns)); clips.forEach(c => fd.append('audio', c.blob, c.name));
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/predict'), { method: 'POST', body: fd, timeout: 600000 }), r => renderDep(r, id));
+    });
+
+    const input = h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Interview')),
+      qaList, h('div', { style: 'margin-top:10px' }, h('button', { class: 'link small', onclick: () => addQa() }, 'Add a question')),
+      h('div', { class: 'section' }, h('h3', {}, 'Speech audio'), h('p', { class: 'cap' }, 'Converted to 16 kHz mono WAV in the browser before upload. Without audio the result is much less reliable.'),
+        h('div', { class: 'row' }, recBtn, h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Upload'), recState), fileIn, clipList, audioErr),
+      h('div', { class: 'actions' }, runBtn, runStatus));
+    return { el: shell(id, input, result.el) };
+  }
+
+  const PHQ = [['None', 0, 4], ['Mild', 5, 9], ['Moderate', 10, 14], ['Mod. severe', 15, 19], ['Severe', 20, 24]];
+  function renderDep(r, id) {
+    const pos = String(r.classification).toUpperCase() === 'DEPRESSED';
+    const phq = num(r.phq8_est);
+    const band = phq == null ? null : PHQ.find(([, lo, hi]) => phq >= lo - .5 && phq <= hi + .5) || PHQ[PHQ.length - 1];
+    const out = [verdict(pos ? 'crit' : 'good', pos ? 'Depressed' : 'Not depressed', `fusion ${pct(r.fusion_prob)} · threshold ${pct(r.threshold_used)}`)];
+    (r.warnings || []).forEach(w => out.push(notice('warn', w)));
+    out.push(meter('Fusion (final)', r.fusion_prob, { threshold: r.threshold_used }),
+      meter('Linguistic model', r.ling_prob, { note: 'BERT + markers' }),
+      meter('Audio model', r.schnet_prob, { note: r.audio_used === false ? 'placeholder, no audio' : 'SchNet' }));
+    if (phq != null) {
+      const w = Math.max(0, Math.min(24, phq)) / 24;
+      out.push(h('div', { class: 'meter' },
+        h('div', { class: 'top' }, h('span', {}, 'PHQ-8 estimate'), h('span', {}, h('b', {}, phq.toFixed(1)), h('span', { class: 'muted' }, ` / 24 · ${band[0]}`))),
+        h('div', { class: 'scale-track', role: 'img', 'aria-label': `PHQ-8 estimate ${phq.toFixed(1)} of 24, ${band[0]}` },
+          h('div', { class: 'fill', style: `width:${w * 100}%` }), [4.5, 9.5, 14.5, 19.5].map(t => h('div', { class: 'tick', style: `left:calc(${t / 24 * 100}% - 1px)` }))),
+        h('div', { class: 'scale' }, PHQ.map(([n, lo, hi]) => h('div', { class: band[0] === n ? 'on' : '', style: `width:${((hi === 24 ? 24 : hi + .5) - (lo === 0 ? 0 : lo - .5)) / 24 * 100}%` }, n)))));
+    }
+    const m = (status[id].info || {}).metrics;
+    out.push(section('Details', '', kv([['Audio clips', r.audio_clips], ['Participant words', r.participant_words], ['Device', r.device],
+      ['Model validation (from training)', m ? `leave-one-out AUC ${fix(m.auc_loo, 2)} · sensitivity ${pct(m.sens_youden, 0)} · specificity ${pct(m.spec_youden, 0)} · n = ${m.N_train}` : null],
+      ['Time', r.seconds != null ? r.seconds + ' s' : null]])));
+    out.push(rawJson(r));
+    return out;
+  }
+
+  // ======================================================================= boot
+  fromHash();
+  detectGateway().then(checkAll);
+  setInterval(() => { if (document.visibilityState === 'visible') checkAll(); }, 15000);
+  addEventListener('scroll', hideTip, { passive: true });
+})();
+</script>
+</body>
+</html>

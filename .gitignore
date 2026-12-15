@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Personal data: real participants' recordings and features stay on the laptop they were recorded on
+asd/eye/New folder/
+schizophrenia/schizoeye/sample_input/
+*_gaze.csv
+
+# Local copies of the weights that setup.ps1 builds in the runtime folder
+weights/depression-speech/
+weights/gait-pace/
+
+# Editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
