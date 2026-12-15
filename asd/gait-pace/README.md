@@ -1,11 +1,69 @@
-# Gait-pace (PACE-ASD): payload and output
+# Gait · pace (PACE-ASD)
+
+Scores a short clip of one person walking for movement patterns linked to ASD. It looks only at body pose (33 MediaPipe landmarks per frame), never at the image itself. It is a research tool, and its score is not a diagnosis.
+
+| | |
+|---|---|
+| Port | 8003 (`http://localhost:8003`) |
+| In the page | **ASD → Gait · pace** |
+| Sample to try | `samples/gait-pace/walk_30fps.npy` |
+
+## Input
+
+Give it **one** of these three, showing one person walking:
+
+| Input | What it is | Where the frame rate comes from |
+|---|---|---|
+| **Walking video** | `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm` or `.m4v`. The server finds the pose itself with MediaPipe. | the video file |
+| **Capture folder**, or the `raw_capture.json` inside it | What the web capture app saves. The JSON holds `keypoints` (frames × 33 × 2–4) and `timestamps` in ms. In the page, drop the whole folder: it picks the JSON by itself. | the time stamps |
+| **Pose array `.npy`** | MediaPipe landmarks shaped (frames, 33, 2–4) or flattened (frames, 66/99/132), in pixels, 0–1 image coordinates, or already hip-centred | nowhere: send `fps` (see below), or 60 fps is assumed |
+
+### Requirements for a good result
+
+- **One person, whole body in frame** for most of the clip. Frames with no pose count as gaps. A file with no pose in any frame is refused.
+- **At least 5 seconds of walking.** The model reads exactly 300 frames at 60 fps, which is 5 s:
+  - a longer clip: only the first 5 s are scored, and the response says how many frames were left out;
+  - a shorter clip: it is padded with empty frames.
+- **Recorded at 30–60 fps.** Everything is resampled to 60 fps, the rate PACE was trained on. Below 30 fps, fast movement was never captured, so the response adds a warning. The web capture app records at about 12 fps, which is below this.
+- **A known frame rate.** Videos and `raw_capture.json` carry their own. A bare `.npy` does not:
+  - with the API, send the `fps` field;
+  - the page has no frame-rate box and treats every `.npy` as 60 fps. For a `.npy` recorded at another rate, use the API, or give the page the capture folder or the video instead.
+- **For a `.npy` in 0–1 image coordinates,** also send the video's `width` and `height` with the API. Otherwise the body is stretched by the aspect ratio, and the response warns about it.
+- Files up to 200 MB.
+
+## What it needs to run
+
+- **PACE-ASD v1.2.0**: its code and its 15 trained checkpoints (`models/release/`). `setup.cmd` clones it into `%USERPROFILE%\diag-runtime\PACE-ASD`, and `MODEL_DIR` points there.
+- **Python packages** from `requirements.txt`: PyTorch 2.6 (CPU), NumPy, PyYAML.
+- **For videos only:** MediaPipe 0.10.21 and OpenCV (`requirements-video.txt`). Without them, videos are refused, but pose files still work.
+- **A CPU is enough.** A clip takes about 2 s with the 2 threads `start.ps1` gives each server. A video adds the time to find the pose.
+
+## Run it
+
+`start.cmd` in the repository folder starts all five models. To run only this one, use PowerShell in the repository folder (the first line clears a stray `PYTHONPATH` and keeps the server on this computer only):
+
+```powershell
+$env:PYTHONPATH = $null; $env:HOST = "127.0.0.1"; $env:PORT = "8003"
+$env:MODEL_DIR = "$HOME\diag-runtime\PACE-ASD"
+& "$HOME\diag-runtime\venv\Scripts\python.exe" asd\gait-pace\app.py
+```
+
+It is ready when http://localhost:8003/health answers 200; http://localhost:8003/docs lists the routes. Try the sample:
+
+```powershell
+curl.exe -X POST http://localhost:8003/api/v1/analyze -F "file=@samples/gait-pace/walk_30fps.npy" -F "fps=30"
+```
+
+Expected result: `"prediction": "ASD"`, `"prob_asd": 0.914`. In the page, the same file scores 0.867, because the page sends no frame rate and the file is read as 60 fps.
+
+## API reference
 
 `POST /api/v1/analyze` · `multipart/form-data`
 
 - Locally: `http://localhost:8003`
 - Through the gateway: `/gait-pace/`
 
-## Payload
+### Payload
 
 | Field | Type | Required | Value |
 |---|---|---|---|
@@ -23,7 +81,7 @@ curl -X POST http://localhost:8003/api/v1/analyze -F "file=@raw_capture.json"
 curl -X POST http://localhost:8003/api/v1/analyze -F "file=@keypoints.npy" -F "fps=30"
 ```
 
-## Output
+### Output
 
 | Field | Meaning |
 |---|---|
@@ -165,7 +223,7 @@ Example from a synthetic 4-second pose array at 30 fps, with long lists shortene
 }
 ```
 
-## Every request
+### Every request
 
 - **API key:** when the server runs with `API_KEYS` set, add `-H "X-API-Key: <key>"`.
 - **Errors** come back as `{"detail": "..."}`:

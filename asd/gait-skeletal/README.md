@@ -1,22 +1,87 @@
-# Gait-skeletal (Explainable-ASD-Gait): payload and output
+# Gait · skeletal (Explainable-ASD-Gait)
+
+Scores a walk recorded as a 3-D skeleton (25 joints, Kinect style) for movement patterns linked to ASD. It explains the result by body region and kinematic marker. It combines a graph network over joint angles (MS-G3D) with hand-crafted biomechanics. It is a research tool, and its score is not a diagnosis.
+
+| | |
+|---|---|
+| Port | 8004 (`http://localhost:8004`) |
+| In the page | **ASD → Gait · skeletal** |
+| Sample to try | `samples/gait-skeletal/walk_30fps.csv` |
+
+## Input
+
+**One skeleton CSV per walk** (`.csv` or `.txt`), as a Kinect v2 or NTU RGB+D style body tracker exports it:
+
+- a header row, then **one row per frame**;
+- **76 columns, read by position** (the names in the header don't matter):
+  1. the time stamp, as `HH:MM:SS:mmm` (for example `00:00:01:033`);
+  2. then x, y and z of each of the 25 joints, **in metres**, in the Kinect v2 order: SpineBase, SpineMid, Neck, Head, ShoulderLeft, ElbowLeft, WristLeft, HandLeft, ShoulderRight, ElbowRight, WristRight, HandRight, HipLeft, KneeLeft, AnkleLeft, FootLeft, HipRight, KneeRight, AnkleRight, FootRight, SpineShoulder, HandTipLeft, ThumbLeft, HandTipRight, ThumbRight.
+- Columns after the 76th are ignored.
+
+```
+timestamp,SpineBase_x,SpineBase_y,SpineBase_z,SpineMid_x, … ,ThumbRight_z
+00:00:00:000,0.0082,0.6248,4.2017,-0.0023, … 
+00:00:00:033,0.0006,0.6389,4.1682,0.0033, … 
+```
+
+### Requirements for a good result
+
+- **Several seconds of walking.** The walk is resampled to 30 fps and scored in 1-second windows, one every 0.33 s. The sample is 6 s long, which gives 15 windows. A walk shorter than 1 s is padded out to one window.
+- **Readable time stamps** (`HH:MM:SS:mmm` or `HH:MM:SS.mmm`). They give the frame rate.
+  - When they can't be read, 30 fps is assumed. The page has no frame-rate box.
+  - With the API, a file without usable time stamps can give its rate in the `fps` field.
+  - The response's `input.fps_source` says where the rate came from: `file`, or `form` (the field or the 30 fps default).
+- **A joint at (0, 0, 0) counts as not tracked.** Such gaps are filled in from the neighbouring frames, then the joints are lightly smoothed.
+- **Real recordings.** When a skeleton is unlike the model's reference recordings, `quality.reliable` is `false` and a warning says so. Made-up skeletons, like the sample, get this.
+- Files up to 100 MB.
+
+## What it needs to run
+
+- **The model folder `weights/gait-skeletal/` in this repository:** `backend/` (the model's own code) and `v40_artifacts/` (the trained weights and reference data). `MODEL_DIR` points there.
+- **MS-G3D**, a public code base at a pinned commit. `setup.cmd` clones it into `%USERPROFILE%\diag-runtime\ms-g3d`, and `MSG3D_DIR` points there.
+- **Python packages:**
+  - PyTorch 2.6 (CPU);
+  - scikit-learn **1.6.1** exactly, because the saved models need it;
+  - XGBoost, LightGBM, CatBoost, interpret-core, pandas and SciPy.
+- **Known gap:** the `kinetiq_hc` stream is off, because its XGBoost file is missing. The result comes from the other streams.
+
+## Run it
+
+`start.cmd` in the repository folder starts all five models. To run only this one, use PowerShell in the repository folder:
+
+```powershell
+$env:PYTHONPATH = $null; $env:HOST = "127.0.0.1"; $env:PORT = "8004"
+$env:MODEL_DIR = "$PWD\weights\gait-skeletal"; $env:MSG3D_DIR = "$HOME\diag-runtime\ms-g3d"
+& "$HOME\diag-runtime\venv\Scripts\python.exe" asd\gait-skeletal\app.py
+```
+
+It is ready when http://localhost:8004/health answers 200. Try the sample:
+
+```powershell
+curl.exe -X POST http://localhost:8004/api/v1/analyze -F "file=@samples/gait-skeletal/walk_30fps.csv"
+```
+
+Expected result: `"prediction": "ASD"` and `"prob_asd": 0.424`, with `"reliable": false`. That flag is right for this made-up skeleton.
+
+## API reference
 
 `POST /api/v1/analyze` · `multipart/form-data`
 
 - Locally: `http://localhost:8004`
 - Through the gateway: `/gait-skeletal/`
 
-## Payload
+### Payload
 
 | Field | Type | Required | Value |
 |---|---|---|---|
 | `file` | file | yes | skeleton CSV (`.csv` or `.txt`), one row per frame, 76 columns: timestamp, then 25 NTU/Kinect joints × (x, y, z) |
-| `fps` | number | no | frame rate (default 30), used only when the time stamps are unusable |
+| `fps` | number | no | frame rate (default 30), used only when the time stamps can't be read |
 
 ```bash
 curl -X POST http://localhost:8004/api/v1/analyze -F "file=@skeleton.csv"
 ```
 
-## Output
+### Output
 
 | Field | Meaning |
 |---|---|
@@ -174,7 +239,7 @@ Example from a synthetic skeleton CSV, with long lists shortened:
 }
 ```
 
-## Every request
+### Every request
 
 - **API key:** when the server runs with `API_KEYS` set, add `-H "X-API-Key: <key>"`.
 - **Errors** come back as `{"detail": "..."}`:

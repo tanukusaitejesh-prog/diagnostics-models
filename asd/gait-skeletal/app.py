@@ -196,14 +196,38 @@ def _fields(expl: dict) -> dict:
     return out
 
 
+def _timestamps_usable(path: str) -> bool:
+    """True when the first column holds time stamps the model's parser can read, so the frame rate it
+    returns came from the file. backend/ntu_features.fps_from_timestamps returns 30 fps both for a
+    30 fps file and for time stamps it cannot read; this tells the two apart, so the form's fps is used
+    in the second case. Same reading rule: 'H:M:S:ms' or 'H:M:S.ms', at least two increasing values."""
+    import re
+    import pandas as pd
+    try:
+        column = pd.read_csv(path, usecols=[0]).iloc[:, 0]
+    except Exception:
+        return False
+
+    def to_sec(s):
+        a = re.split("[:.]", str(s).replace(")", ""))
+        try:
+            return int(a[0]) * 3600 + int(a[1]) * 60 + int(a[2]) + int(a[3]) / 1000.0
+        except Exception:
+            return None
+
+    t = [x for x in (to_sec(v) for v in column) if x is not None]
+    return len(t) >= 2 and bool(np.any(np.diff(t) > 0))
+
+
 def run_skeletal(path: str, fps: float) -> dict:
     raw75, detected_fps = M["parse"](path)
     if raw75 is None:
         raise ValueError("Could not parse the file as an NTU skeleton CSV. Expected 76 columns: "
                          "[timestamp, x0,y0,z0 ... x24,y24,z24].")
-    eff_fps = detected_fps if detected_fps and detected_fps > 0 else fps
+    from_file = _timestamps_usable(path) and bool(detected_fps and detected_fps > 0)
+    eff_fps = detected_fps if from_file else fps
     out = _fields(M["predictor"].analyze_report(raw75, fps=eff_fps, source_kind="kinect", fuse=True))
-    out["input"] = {"frames": int(len(raw75)), "fps": float(eff_fps), "fps_source": "file" if detected_fps and detected_fps > 0 else "form"}
+    out["input"] = {"frames": int(len(raw75)), "fps": float(eff_fps), "fps_source": "file" if from_file else "form"}
     return out
 
 

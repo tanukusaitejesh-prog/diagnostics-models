@@ -10,9 +10,47 @@ browser ─► gateway ──────┼─ /gait-skeletal/      ─►  asd
                          └─ (later) /eeg/        ─►  schizophrenia/eeg
 ```
 
-Each model folder has two files:
+## Quick start
+
+1. **The first time on a laptop:** double-click `setup.cmd`. It takes 10–20 minutes and needs the internet. It needs Python 3.12 and Git first; see [Run](#run) below.
+2. **Every time:** double-click `start.cmd`.
+   - It starts the five models, each in its own small window.
+   - It opens the MINDS page in your browser. A model shows *Loading model* until it is ready; the first start takes 2–3 minutes.
+3. **To use a model:** in the page, choose the condition (**ASD**, **Schizophrenia** or **Depression**), then the model's tab. Give it the input described in the table below, then press the button under it: **Analyze** for the gait and ASD eye-tracking models, **Classify** for schizophrenia, or **Assess** for depression.
+4. **When you are done:** double-click `stop.cmd`.
+
+### The script files
+
+The scripts are Windows ones: `.cmd` files are **batch files** (what you double-click), and `.ps1` files are **PowerShell scripts** (where the work is done). There are no `.sh` (Linux/macOS shell) scripts.
+
+| File | What it does |
+|---|---|
+| `setup.cmd` | Double-click once on a new laptop. It runs `setup.ps1`. |
+| `setup.ps1` | Builds the runtime folder `%USERPROFILE%\diag-runtime`: the Python environment, PACE-ASD, MS-G3D, the depression weights and Bio_ClinicalBERT. Safe to run again: it skips what is done. |
+| `start.cmd` | Double-click to start the five models and open the page. It runs `start.ps1`. |
+| `start.ps1` | Starts each model on 127.0.0.1, ports 8001–8005, opens `frontend/index.html`, and waits until every model reports ready. |
+| `stop.cmd` | Double-click to stop the five models. It runs `start.ps1 -Stop`. |
+
+### What each model takes
+
+Each model's own README says exactly what its input must look like, what makes a result reliable, what the model needs to run, and how to run it on its own.
+
+| Model | Port | Give it | Details |
+|---|---|---|---|
+| ASD · Gait · pace | 8003 | A walking video, the web capture app's folder (`raw_capture.json`), or a MediaPipe pose array (`.npy`). One person, whole body in view, at least 5 s, recorded at 30–60 fps. | [asd/gait-pace](asd/gait-pace/README.md) |
+| ASD · Gait · skeletal | 8004 | A Kinect-style skeleton CSV: a time stamp plus 25 joints × (x, y, z) in metres, one row per frame, several seconds of walking | [asd/gait-skeletal](asd/gait-skeletal/README.md) |
+| ASD · Eye tracking | 8005 | One eye-tracker session CSV per participant, one row per gaze sample, with the required columns (gaze, pupils, blinks, head pose, trials) | [asd/eye](asd/eye/README.md) |
+| Schizophrenia · Eye tracking | 8002 | 59 eye-movement measures that are already computed, as JSON (not a raw recording) | [schizophrenia/schizoeye](schizophrenia/schizoeye/README.md) |
+| Depression · Speech | 8001 | An interview transcript (JSON turns, or typed in the page). Optionally audio of the participant: WAV, FLAC, OGG or MP3, 30 s or more per clip. | [depression/speech](depression/speech/README.md) |
+
+`samples/` has one made-up input per model, and [samples/README.md](samples/README.md) lists the result each one should give.
+
+**If a model shows *Unreachable* or *Error* in the page,** open its minimized window (titled with its name and port) to see the message. Or run `start.cmd` again: it starts only the models that are not running.
+
+Each model folder has three files:
 - `app.py` is a FastAPI server.
 - `Dockerfile` builds it.
+- `README.md` says what input the model takes, what it needs to run, and how to run it on its own.
 
 The weights are not in the image. They are mounted read-only at `/models`. The one exception is `asd/eye`: its model is 200 KB, so it is built into the image.
 
