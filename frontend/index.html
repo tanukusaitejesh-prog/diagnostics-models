@@ -1263,6 +1263,29 @@
     };
     addQa('How have you been feeling over the last two weeks?'); addQa('How have you been sleeping?');
 
+    // Fill the boxes from a transcript file: {"turns": [{"speaker", "text"}, ...]} (see samples/depression/).
+    const transcriptIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const transcriptErr = h('div', {});
+    transcriptIn.addEventListener('change', async () => {
+      const f = transcriptIn.files[0]; transcriptIn.value = '';
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        const turns = Array.isArray(data) ? data : (data.turns || []);
+        if (!turns.some(t => /^(participant|patient|user|p)$/i.test(String(t.speaker || '').trim()))) throw new Error('no participant turns');
+        qaList.replaceChildren();
+        let q = null;
+        for (const t of turns) {
+          const text = String(t.text || '');
+          if (/^(participant|patient|user|p)$/i.test(String(t.speaker || '').trim())) { addQa(q || '', text); q = null; }
+          else { if (q !== null) addQa(q, ''); q = text; }
+        }
+        if (q !== null) addQa(q, '');
+        transcriptErr.replaceChildren();
+      } catch (e) { transcriptErr.replaceChildren(notice('warn', `Could not read ${f.name} as a transcript: ${e.message}. Expected {"turns": [{"speaker", "text"}]}.`)); }
+    });
+    const transcriptBtn = h('button', { class: 'link small', onclick: () => transcriptIn.click() }, 'Load transcript');
+
     const clips = [];
     const clipList = h('ul', { class: 'clips' });
     const audioErr = h('div', {});
@@ -1308,7 +1331,8 @@
     });
 
     const input = h('section', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Interview')),
+      h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Interview'), transcriptBtn, transcriptIn),
+      transcriptErr,
       qaList, h('div', { style: 'margin-top:10px' }, h('button', { class: 'link small', onclick: () => addQa() }, 'Add a question')),
       h('div', { class: 'section' }, h('h3', {}, 'Speech audio'), h('p', { class: 'cap' }, 'Converted to 16 kHz mono WAV in the browser before upload. Without audio the result is much less reliable.'),
         h('div', { class: 'row' }, recBtn, h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Upload'), recState), fileIn, clipList, audioErr),

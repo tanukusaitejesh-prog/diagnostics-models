@@ -24,8 +24,7 @@ transformers==4.56.2
 vaderSentiment==3.3.2
 soundfile==0.12.1
 
-# Gait-pace: pose extraction from video, plots
-mediapipe==0.10.14
+# Gait-pace: video reading and plots. MediaPipe (pose extraction from video) is in requirements-video.txt.
 opencv-contrib-python==4.11.0.86
 matplotlib==3.10.7
 PyYAML==6.0.3

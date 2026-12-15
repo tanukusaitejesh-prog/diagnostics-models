@@ -9,3 +9,5 @@
 *.joblib binary
 *.npz binary
 *.zip binary
+*.npy binary
+*.wav binary

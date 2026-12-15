@@ -45,6 +45,16 @@ if (-not (Test-Path $Venv)) { Run $py -m venv (Join-Path $Runtime 'venv') }
 Run $Venv -m pip install --upgrade pip --quiet
 Run $Venv -m pip install -r (Join-Path $Root 'requirements.txt')
 
+Step "MediaPipe for gait-pace video upload (see requirements-video.txt)"
+$ErrorActionPreference = 'Continue'   # optional step: a failure here must not stop setup
+& $Venv -m pip install --no-deps -r (Join-Path $Root 'requirements-video.txt')
+& $Venv -c "import mediapipe as mp; mp.solutions.pose.Pose().close(); print('video upload: ready')" 2>$null
+$videoFailed = [bool]$LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($videoFailed) {
+    Write-Host "MediaPipe did not install or load. Gait-pace still accepts pose files (.npy, .json), but not videos." -ForegroundColor Yellow
+}
+
 Step "PACE-ASD $PaceTag (gait-pace)"
 $pace = Join-Path $Runtime 'PACE-ASD'
 if (-not (Test-Path (Join-Path $pace 'src\inference_api.py'))) {

@@ -48,12 +48,14 @@ One folder per model. The folder is mounted at `/models` in that model's contain
 1. Install [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Git](https://git-scm.com/download/win).
 2. Clone this repository anywhere, for example `git clone <repo URL> C:\diag-models`.
 3. Double-click `setup.cmd`. It needs an internet connection and about 4 GB of disk, and takes 10–20 minutes. It fills a runtime folder, `%USERPROFILE%\diag-runtime` (set `DIAG_RUNTIME` to put it elsewhere), with:
-   - one Python environment for all five models (`requirements.txt`);
+   - one Python environment for all five models (`requirements.txt`, plus MediaPipe from `requirements-video.txt` for video upload in gait-pace; that file explains why it is separate);
    - PACE-ASD v1.2.0 and MS-G3D, the two public code bases the gait models need;
    - the depression weights, unzipped from `depression/depression_models_colab.zip`;
    - Bio_ClinicalBERT from Hugging Face.
 
    Keep the runtime folder out of OneDrive: the Python environment alone is over 2 GB. Running `setup.cmd` again skips the steps already done.
+
+**Check it works:** `samples/` has one made-up input per model, and its README lists the result each one gave on the reference laptop.
 
 **Run:** double-click `start.cmd`.
 - It starts the five servers on 127.0.0.1:8001–8005, each in a minimized window, and opens `frontend/index.html`.
@@ -195,7 +197,7 @@ The model was tested on 12 held-out sessions (6 ASD, 6 TD): AUC 1.00, sensitivit
 | Model | Test | Result |
 |---|---|---|
 | Gait-pace | Real PACE 1.2.0 release, 15 checkpoints | Matches the repository's `expected_output` exactly |
-| Depression | Real artifacts from the zip | Matches the notebook output |
+| Depression | Real artifacts from the zip | Matches the notebook output. But the text half returns 0.057 for every transcript tried, because several text features fall far outside the training range; results currently rest on the audio half (see `samples/README.md`) |
 | SchizoEye | Real weights, the server's `/sample` | Runs; the notebook has no saved output to compare |
 | Gait-skeletal | Real weights, synthetic skeleton CSV | Runs; the `kinetiq_hc` stream is off (its XGBoost file is missing) |
 | Eye tracking (GazeTrack) | Real model, synthetic session | Runs; the synthetic session is correctly refused as out of range. No real session tested yet |

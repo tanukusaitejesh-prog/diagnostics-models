@@ -1,0 +1,237 @@
+{
+ "note": "Made-up interview for testing; no real participant.",
+ "turns": [
+  {
+   "speaker": "interviewer",
+   "text": "hi i'm going to ask you a few questions today how are you doing"
+  },
+  {
+   "speaker": "participant",
+   "text": "um i'm okay i guess not great"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "where are you from originally"
+  },
+  {
+   "speaker": "participant",
+   "text": "uh around here i grew up about an hour away"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how do you like living here"
+  },
+  {
+   "speaker": "participant",
+   "text": "it's fine i don't really go out much anymore"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what are some things you really like about it"
+  },
+  {
+   "speaker": "participant",
+   "text": "i don't know the weather i guess"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what do you do now"
+  },
+  {
+   "speaker": "participant",
+   "text": "i work in a warehouse doing inventory"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how do you feel about your job"
+  },
+  {
+   "speaker": "participant",
+   "text": "it's hard to care about it lately i just get through the day"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what do you enjoy doing in your free time"
+  },
+  {
+   "speaker": "participant",
+   "text": "i used to play guitar and see friends but not really now"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "when was the last time you did that"
+  },
+  {
+   "speaker": "participant",
+   "text": "honestly i can't remember months maybe"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how close are you to your family"
+  },
+  {
+   "speaker": "participant",
+   "text": "we're not that close i don't want to bother them"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "who's someone you can talk to when things are hard"
+  },
+  {
+   "speaker": "participant",
+   "text": "nobody really i keep things to myself"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how easy is it for you to get a good night's sleep"
+  },
+  {
+   "speaker": "participant",
+   "text": "not easy at all i lie awake for hours and then wake up at like four or five and can't get back to sleep"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what are you like when you don't sleep well"
+  },
+  {
+   "speaker": "participant",
+   "text": "i'm irritable and foggy and everything feels heavier"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how have you been feeling lately"
+  },
+  {
+   "speaker": "participant",
+   "text": "pretty down um kind of empty most days"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "can you tell me more about that"
+  },
+  {
+   "speaker": "participant",
+   "text": "i just feel flat like nothing matters and i'm tired all the time even when i don't do anything"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how is your energy during the day"
+  },
+  {
+   "speaker": "participant",
+   "text": "really low i drag myself through the day"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how has your appetite been"
+  },
+  {
+   "speaker": "participant",
+   "text": "i skip meals a lot i'm just not hungry i think i lost some weight"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what's something you feel guilty about"
+  },
+  {
+   "speaker": "participant",
+   "text": "letting my family down i feel like a burden"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how hard is it for you to concentrate"
+  },
+  {
+   "speaker": "participant",
+   "text": "very hard i read the same thing over and over"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "when was the last time you felt really happy"
+  },
+  {
+   "speaker": "participant",
+   "text": "i don't know it's been a long time"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what are you most proud of"
+  },
+  {
+   "speaker": "participant",
+   "text": "nothing really"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what advice would you give yourself ten years ago"
+  },
+  {
+   "speaker": "participant",
+   "text": "i'd tell myself to ask for help sooner i guess"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "is there anything you regret"
+  },
+  {
+   "speaker": "participant",
+   "text": "a lot of things the way i've handled stuff"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how do you cope when you're stressed"
+  },
+  {
+   "speaker": "participant",
+   "text": "i sleep or i just sit there i don't really cope"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "have you ever seen a therapist or counselor"
+  },
+  {
+   "speaker": "participant",
+   "text": "no never"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what's one of your most memorable experiences"
+  },
+  {
+   "speaker": "participant",
+   "text": "um maybe my sister's wedding a few years ago"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "how would your best friend describe you"
+  },
+  {
+   "speaker": "participant",
+   "text": "quiet i guess they'd say i've changed"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "what are your plans for the next few months"
+  },
+  {
+   "speaker": "participant",
+   "text": "i don't really have plans i'm just trying to get through each week"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "is there anything else you'd like to tell me"
+  },
+  {
+   "speaker": "participant",
+   "text": "no that's it"
+  },
+  {
+   "speaker": "interviewer",
+   "text": "okay thank you for sharing that"
+  },
+  {
+   "speaker": "participant",
+   "text": "mhm"
+  }
+ ]
+}
