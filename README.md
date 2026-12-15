@@ -19,6 +19,8 @@ browser ─► gateway ──────┼─ /gait-skeletal/      ─►  asd
 3. **To use a model:** in the page, choose the condition (**ASD**, **Schizophrenia** or **Depression**), then the model's tab. Give it the input described in the table below, then press the button under it: **Analyze** for the gait and ASD eye-tracking models, **Classify** for schizophrenia, or **Assess** for depression.
 4. **When you are done:** double-click `stop.cmd`.
 
+**To check that everything works** (after setup on a new laptop, or after a change): start the models, wait until the page shows them all ready, then double-click `check.cmd`. It sends each model its sample from `samples/` and should print **PASS** five times, in about 20 seconds.
+
 ### The script files
 
 The scripts are Windows ones: `.cmd` files are **batch files** (what you double-click), and `.ps1` files are **PowerShell scripts** (where the work is done). There are no `.sh` (Linux/macOS shell) scripts.
@@ -29,7 +31,9 @@ The scripts are Windows ones: `.cmd` files are **batch files** (what you double-
 | `setup.ps1` | Builds the runtime folder `%USERPROFILE%\diag-runtime`: the Python environment, PACE-ASD, MS-G3D, the depression weights and Bio_ClinicalBERT. Safe to run again: it skips what is done. |
 | `start.cmd` | Double-click to start the five models and open the page. It runs `start.ps1`. |
 | `start.ps1` | Starts each model on 127.0.0.1, ports 8001–8005, opens `frontend/index.html`, and waits until every model reports ready. |
-| `stop.cmd` | Double-click to stop the five models. It runs `start.ps1 -Stop`. |
+| `stop.cmd` | Double-click to stop the five models and close their windows. It runs `start.ps1 -Stop`. |
+| `check.cmd` | Double-click, with the models running, to check each one against its sample. It runs `check.ps1`. |
+| `check.ps1` | Sends each sample in `samples/` to its model and compares the label and score with [samples/README.md](samples/README.md) (scores may differ by up to 0.01). Prints PASS or FAIL per model. |
 
 ### What each model takes
 

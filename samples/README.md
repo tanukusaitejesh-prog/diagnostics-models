@@ -18,6 +18,8 @@ included: several text features come out far outside the range seen in training 
 between consecutive answers, `mon_i`). The depression result therefore currently depends on the audio half only.
 The inference code is unchanged from the original notebook; checking it needs the training notebook.
 
+`check.cmd` in the main folder sends all five samples and compares the results with this table.
+
 With the API instead of the page (servers started with `start.cmd`):
 
 ```powershell

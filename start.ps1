@@ -33,20 +33,40 @@ $Models = @(
        Env = @{} }   # model file is in the folder
 )
 
+# Returns the id of the process listening on the port, or nothing.
+# netstat answers in well under a second. Get-NetTCPConnection, used before, took about 15 s for a free port
+# on a laptop with a few thousand open connections, and in a restricted shell it could return nothing
+# without an error, so stop.cmd reported running servers as not running.
 function Get-Listener([int]$Port) {
-    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    foreach ($line in (netstat -ano -p TCP)) {
+        if ($line -match "^\s*TCP\s+\S+:$Port\s+\S+\s+LISTENING\s+(\d+)") { return [int]$Matches[1] }
+    }
 }
 
 if ($Stop) {
     foreach ($m in $Models) {
-        $c = Get-Listener $m.Port
-        if ($c) {
-            # Also close the server's window (the cmd.exe that start.ps1 opened for it).
-            $parent = (Get-CimInstance Win32_Process -Filter "ProcessId = $($c.OwningProcess)").ParentProcessId
-            Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue
-            $p = Get-Process -Id $parent -ErrorAction SilentlyContinue
-            if ($p -and $p.ProcessName -eq 'cmd') { Stop-Process -Id $parent -Force -ErrorAction SilentlyContinue }
-            Write-Host ("stopped  {0,-18} :{1}" -f $m.Name, $m.Port)
+        $procId = Get-Listener $m.Port
+        if ($procId) {
+            # Also close the server's window: the cmd.exe that start.ps1 opened for it. The venv's python.exe is
+            # a launcher that starts the real Python as its child, so the window is the listener's grandparent.
+            # Find it before stopping anything, while the chain still exists.
+            $window = $null; $id = $procId
+            for ($k = 0; $k -lt 3 -and -not $window; $k++) {
+                try { $id = (Get-CimInstance Win32_Process -Filter "ProcessId = $id" -ErrorAction Stop).ParentProcessId } catch { break }
+                $p = if ($id) { Get-Process -Id $id -ErrorAction SilentlyContinue }
+                if (-not $p) { break }
+                if ($p.ProcessName -eq 'cmd') { $window = $id } elseif ($p.ProcessName -ne 'python') { break }
+            }
+            Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+            if ($window) { Stop-Process -Id $window -Force -ErrorAction SilentlyContinue }
+            # Say "stopped" only once the port is free.
+            $until = (Get-Date).AddSeconds(5)
+            while ((Get-Listener $m.Port) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 250 }
+            if (Get-Listener $m.Port) {
+                Write-Host ("STILL RUNNING {0,-13} :{1}  process {2} could not be stopped: close its window" -f $m.Name, $m.Port, $procId) -ForegroundColor Yellow
+            } else {
+                Write-Host ("stopped  {0,-18} :{1}" -f $m.Name, $m.Port)
+            }
         } else {
             Write-Host ("not running {0,-15} :{1}" -f $m.Name, $m.Port)
         }
