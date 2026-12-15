@@ -685,7 +685,7 @@
         if (st.state !== 'ready') {
           body.classList.remove('stale'); has = false; when.textContent = ''; tools.replaceChildren();
           body.replaceChildren(st.state === 'loading'
-            ? notice('warn', 'The model is still loading. Try again in a moment.')
+            ? notice('idle', 'The model is still loading. Try again in a moment.')
             : notice('crit', `${MODELS[id].title} is not connected. ${st.msg} `, h('button', { class: 'link', onclick: openDrawer }, 'Open Connections')));
           return;
         }
@@ -763,7 +763,7 @@
     function take(list) {
       if (!list.length) return;
       const sel = resolve ? resolve(list) : { file: list[0].file, path: list[0].path };
-      if (sel.error) { err.replaceChildren(notice('warn', sel.error)); return; }
+      if (sel.error) { err.replaceChildren(notice('idle', sel.error)); return; }
       err.replaceChildren();
       set(sel);
     }
@@ -976,9 +976,7 @@
         } else parts.push(`${T} frames at ${+srcFps.toFixed(1)} fps (${how}).`);
       } else parts.push(`${T} frames, frame rate unknown: ${trainFps} fps is assumed.`);
       parts.push(n > 300 ? ` The first 300 (${(300 / trainFps).toFixed(1)} s) are scored.` : n < 300 ? ' Zero-padded to 300, as PACE does for video.' : '');
-      const out = [h('p', { class: 'hint' }, ...parts)];
-      if (srcFps && srcFps < 30) out.push(notice('warn', `Recorded at ${+srcFps.toFixed(1)} fps; PACE was trained on ${trainFps} fps. Resampling cannot recover movement faster than ${(srcFps / 2).toFixed(1)} Hz, so the score is less reliable.`));
-      return out;
+      return [h('p', { class: 'hint' }, ...parts)];
     }
     let describing = 0;
     async function describe() {
@@ -988,18 +986,18 @@
       if (!file) return;
       if (/\.npy$/i.test(file.name)) {
         const inf = await npyInfo(file);
-        if (!inf || !inf.shape) return put(notice('warn', 'This does not look like a NumPy .npy file.'));
+        if (!inf || !inf.shape) return put();
         const sh = inf.shape, head = h('p', { class: 'hint' }, `Array ${sh.join(' × ')} · ${inf.dtype || ''}`);
-        if (engine === 'legacy') return put(head, !(sh.length === 3 && sh[1] === 33) ? notice('warn', `The legacy PACE engine expects (frames, 33, 3); this file is (${sh.join(', ')}).`) : '');
+        if (engine === 'legacy') return put(head);
         const ok3 = sh.length === 3 && sh[1] === 33 && sh[2] >= 2, ok2 = sh.length === 2 && [66, 99, 132].includes(sh[1]);
-        if (!ok3 && !ok2) return put(head, notice('warn', `Expected MediaPipe landmarks (frames, 33, 2/3/4); this file is (${sh.join(', ')}).`));
+        if (!ok3 && !ok2) return put(head);
         return put(head, h('p', { class: 'hint' }, `${sh[0]} frames.`));
       }
       if (/\.json$/i.test(file.name)) {
         if (file.size > 64 * 1048576) return put(h('p', { class: 'hint' }, 'Large JSON: it is checked on the server.'));
-        let d; try { d = JSON.parse(await file.text()); } catch { return put(notice('warn', 'This file is not valid JSON.')); }
+        let d; try { d = JSON.parse(await file.text()); } catch { return put(); }
         const kp = d && d.keypoints;
-        if (!Array.isArray(kp) || !Array.isArray(kp[0]) || kp[0].length !== 33) return put(notice('warn', 'Expected a capture JSON with "keypoints": frames × 33 × (2–4), like raw_capture.json.'));
+        if (!Array.isArray(kp) || !Array.isArray(kp[0]) || kp[0].length !== 33) return put();
         const ts = Array.isArray(d.timestamps) && d.timestamps.length === kp.length ? d.timestamps.map(Number) : null;
         const steps = ts ? ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b) : null;
         const tsFps = steps && steps.length && steps[steps.length >> 1] > 0 ? 1000 / steps[steps.length >> 1] : null;
@@ -1015,7 +1013,7 @@
     const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
     const runStatus = h('span', { class: 'status-text' });
     runBtn.addEventListener('click', () => {
-      if (!file) { result.show(notice('warn', 'Choose a pose file first.')); return; }
+      if (!file) { result.show(notice('idle', 'Choose a pose file first.')); return; }
       const fd = new FormData(); fd.append('file', file, file.name);
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 600000 }), renderPace);
     });
@@ -1040,7 +1038,6 @@
     const sub = [`P(ASD) ${pct(p)}`, thr != null && `threshold ${pct(thr)}`, r.probability_sd != null && `±${pct(r.probability_sd)} across ${r.n_models} models`].filter(Boolean).join(' · ');
     const out = [verdict(pos ? 'crit' : 'good', pos ? 'Above threshold — ASD-like gait pattern' : 'Below threshold — typical gait pattern', sub),
       meter('P(ASD)', p, { threshold: thr })];
-    (r.warnings || []).forEach(w => out.push(notice('warn', w)));
     if (r.risk_level) out.push(meter('Consensus across folds', num(r.consensus_agreement) > 1 ? num(r.consensus_agreement) / 100 : r.consensus_agreement, { note: `risk level ${r.risk_level}` }));
 
     if (Array.isArray(r.member_probabilities) && r.member_probabilities.length > 1)
@@ -1085,16 +1082,15 @@
       meta.replaceChildren(); if (!file) return;
       const text = await file.slice(0, Math.min(file.size, 4 * 1024 * 1024)).text();
       const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (!lines.length) { meta.append(notice('warn', 'The file is empty.')); return; }
+      if (!lines.length) return;
       const cols = lines[0].split(/[,;\t]/).length, headerRow = isNaN(Number(lines[0].split(/[,;\t]/)[0]));
       const rows = file.size > text.length ? `~${Math.round(file.size / (text.length / lines.length)).toLocaleString()}` : (lines.length - (headerRow ? 1 : 0)).toLocaleString();
       meta.append(h('p', { class: 'hint' }, `${rows} rows · ${cols} columns${headerRow ? ' · header row' : ''}`));
-      if (cols !== 76 && cols !== 75) meta.append(notice('warn', `Expected 76 columns (timestamp + 75 coordinates); this file has ${cols}.`));
     }
     const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
     const runStatus = h('span', { class: 'status-text' });
     runBtn.addEventListener('click', () => {
-      if (!file) { result.show(notice('warn', 'Choose a skeleton CSV first.')); return; }
+      if (!file) { result.show(notice('idle', 'Choose a skeleton CSV first.')); return; }
       const fd = new FormData(); fd.append('file', file, file.name);
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 600000 }), renderSkeletal);
     });
@@ -1114,8 +1110,6 @@
     const out = [verdict(kind, title, sub), meter('P(ASD)', p, { threshold: thr })];
     if (r.hc_risk != null) out.push(meter('Biomechanics stream', r.hc_risk));
     if (r.embedding_risk != null) out.push(meter('MS-G3D stream', r.embedding_risk));
-    const warns = (r.quality && r.quality.warnings) || [];
-    warns.forEach(w => out.push(notice('warn', w)));
 
     const tl = (r.timeline || []).map(t => ({ x: parseFloat(t.timestamp), y: num(t.risk_score) * 100 }));
     if (tl.length) out.push(section('Risk over time', 'Window-level risk across the recording.', withData(lineChart(tl, { threshold: thr != null ? thr * 100 : null, xFmt: v => v + ' s' }), r.timeline, ['timestamp', 'risk_score'])));
@@ -1144,8 +1138,6 @@
   }
 
   // ======================================================================= ASD · eye tracking (GazeTrack)
-  const EYE_REQUIRED = ['RecordingTime [ms]', 'Category Right', 'Pupil Diameter Left [mm]', 'Pupil Diameter Right [mm]',
-    'Blink ID', 'Head Pitch [deg]', 'Head Yaw [deg]', 'TrialStartMs'];
   const EYE_OUTCOME = {
     'REFER': ['crit', 'Refer for formal assessment'],
     'BORDERLINE': ['warn', 'Indeterminate — clinical judgement advised'],
@@ -1162,17 +1154,15 @@
       meta.replaceChildren(); if (!file) return;
       const text = await file.slice(0, Math.min(file.size, 2 * 1024 * 1024)).text();
       const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'));
-      if (!lines.length) { meta.append(notice('warn', 'The file is empty.')); return; }
+      if (!lines.length) return;
       const cols = lines[0].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
       const rows = file.size > text.length ? `~${Math.round(file.size / (text.length / lines.length)).toLocaleString()}` : (lines.length - 1).toLocaleString();
       meta.append(h('p', { class: 'hint' }, `${rows} samples · ${cols.length} columns`));
-      if (!cols.some(c => /^Point of Regard (Right|Left) X/.test(c))) meta.append(notice('warn', 'No gaze columns (Point of Regard …) found. This does not look like an eye-tracker session.'));
-      else { const miss = EYE_REQUIRED.filter(c => !cols.includes(c)); if (miss.length) meta.append(notice('warn', 'Missing columns the model needs: ' + miss.join(', ') + '.')); }
     }
     const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
     const runStatus = h('span', { class: 'status-text' });
     runBtn.addEventListener('click', () => {
-      if (!file) { result.show(notice('warn', 'Choose a session CSV first.')); return; }
+      if (!file) { result.show(notice('idle', 'Choose a session CSV first.')); return; }
       const fd = new FormData(); fd.append('file', file, file.name);
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 300000 }), renderEye);
     });
@@ -1219,7 +1209,6 @@
       r.n_trials != null && `${r.n_trials} trials`, `data sufficiency ${fix(r.data_sufficiency)}`].filter(Boolean).join(' · ');
     const out = [verdict(kind, title, sub)];
     if (assessable) out.push(bandScale(num(r.score), lo, hi));
-    if (r.low_quality) out.push(notice('warn', `Low recording quality: data sufficiency ${fix(r.data_sufficiency)} is below the validated range (${fix(r.quality_flag_below)}). Interpret with caution, or re-record.`));
 
     const tf = r.top_features || [];
     if (tf.length) out.push(section(assessable ? 'What drove this result' : 'Largest departures from typical',
@@ -1263,8 +1252,8 @@
     json.addEventListener('input', count);
     const dz = dropzone({ accept: '.json,application/json', label: 'Feature file (.json)', onFile: async f => {
       if (!f) return;
-      let vals; try { vals = featuresOf(await f.text()); } catch (e) { result.show(notice('warn', `${f.name} is not valid JSON: ${e.message}`)); return; }
-      if (!names.some(k => k in vals)) { result.show(notice('warn', `${f.name} has none of the ${names.length} feature names.`)); return; }
+      let vals; try { vals = featuresOf(await f.text()); } catch (e) { result.show(notice('idle', `${f.name} is not valid JSON: ${e.message}`)); return; }
+      if (!names.some(k => k in vals)) { result.show(notice('idle', `${f.name} has none of the ${names.length} feature names.`)); return; }
       put(vals);
     } });
     const sampleBtn = h('button', { class: 'link small' }, 'Load sample');
@@ -1273,12 +1262,12 @@
       catch (e) { result.show(notice('crit', e.message)); }
     });
     const formatBtn = h('button', { class: 'link small' }, 'Format');
-    formatBtn.addEventListener('click', () => { try { put(featuresOf(json.value)); } catch (e) { result.show(notice('warn', 'Invalid JSON: ' + e.message)); } });
+    formatBtn.addEventListener('click', () => { try { put(featuresOf(json.value)); } catch (e) { result.show(notice('idle', 'Invalid JSON: ' + e.message)); } });
     const runBtn = h('button', { class: 'btn primary' }, 'Classify');
     const runStatus = h('span', { class: 'status-text' });
     runBtn.addEventListener('click', () => {
-      let feats; try { feats = featuresOf(json.value); } catch (e) { result.show(notice('warn', 'Invalid JSON: ' + e.message)); return; }
-      if (!Object.keys(feats).length) { result.show(notice('warn', 'Add a feature file, paste the features, or load the sample.')); return; }
+      let feats; try { feats = featuresOf(json.value); } catch (e) { result.show(notice('idle', 'Invalid JSON: ' + e.message)); return; }
+      if (!Object.keys(feats).length) { result.show(notice('idle', 'Add a feature file, paste the features, or load the sample.')); return; }
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/predict'), { method: 'POST', json: { features: feats }, timeout: 60000 }), r => renderSchizo(r, names));
     });
     count();
@@ -1306,8 +1295,6 @@
     const missing = r.missing_features || [];
     const out = [verdict(sz ? 'crit' : /health/i.test(label) ? 'good' : 'idle', label, `confidence ${pct(pred.confidence ?? r.confidence)}`),
       section('Class probabilities', '', bars(Object.entries(probs).map(([k, v]) => ({ label: k, value: v })), { max: 1, fmt: v => pct(v) }))];
-    if (missing.length) out.push(notice('warn', `${missing.length} of ${names.length} features were missing and filled in by the model. `,
-      missing.length <= 12 ? missing.join(', ') : missing.slice(0, 12).join(', ') + ` and ${missing.length - 12} more`));
     out.push(section('Details', '', kv([['Model file', r.model_source], ['Features used', `${names.length - missing.length} of ${names.length}`]])));
     out.push(rawJson(r));
     return out;
@@ -1362,7 +1349,7 @@
         }
         if (q !== null) addQa(q, '');
         transcriptErr.replaceChildren();
-      } catch (e) { transcriptErr.replaceChildren(notice('warn', `Could not read ${f.name} as a transcript: ${e.message}. Expected {"turns": [{"speaker", "text"}]}.`)); }
+      } catch (e) { transcriptErr.replaceChildren(notice('idle', `Could not read ${f.name} as a transcript: ${e.message}. Expected {"turns": [{"speaker", "text"}]}.`)); }
     });
     const transcriptBtn = h('button', { class: 'link small', onclick: () => transcriptIn.click() }, 'Load transcript');
 
@@ -1373,7 +1360,7 @@
       h('span', { class: 'muted small' }, c.seconds.toFixed(1) + ' s'), h('button', { class: 'link small', onclick: () => { URL.revokeObjectURL(c.url); clips.splice(i, 1); renderClips(); } }, 'Remove'))));
     async function addClip(blob, name) {
       try { const { blob: wav, seconds } = await toWav16k(blob); clips.push({ blob: wav, name: name.replace(/\.[^.]+$/, '') + '.wav', url: URL.createObjectURL(wav), seconds }); renderClips(); audioErr.replaceChildren(); }
-      catch (e) { audioErr.replaceChildren(notice('warn', `Could not decode ${name} in this browser. Try WAV or MP3.`)); }
+      catch (e) { audioErr.replaceChildren(notice('idle', `Could not decode ${name} in this browser. Try WAV or MP3.`)); }
     }
     const fileIn = h('input', { type: 'file', accept: 'audio/*', multiple: true, hidden: true });
     fileIn.addEventListener('change', async () => { for (const f of fileIn.files) await addClip(f, f.name); fileIn.value = ''; });
@@ -1382,7 +1369,7 @@
     let rec = null, chunks = [], t0 = 0, timer = null;
     recBtn.addEventListener('click', async () => {
       if (rec) { rec.stop(); return; }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { audioErr.replaceChildren(notice('warn', 'Recording needs https:// or localhost. Upload a file instead.')); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { audioErr.replaceChildren(notice('idle', 'Recording needs https:// or localhost. Upload a file instead.')); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         rec = new MediaRecorder(stream); chunks = [];
@@ -1394,7 +1381,7 @@
         };
         rec.start(); t0 = Date.now(); recBtn.textContent = 'Stop';
         timer = setInterval(() => recState.replaceChildren(h('span', { class: 'rec-dot' }), `${Math.round((Date.now() - t0) / 1000)} s`), 250);
-      } catch (e) { audioErr.replaceChildren(notice('warn', 'Microphone unavailable: ' + e.message)); }
+      } catch (e) { audioErr.replaceChildren(notice('idle', 'Microphone unavailable: ' + e.message)); }
     });
 
     const runBtn = h('button', { class: 'btn primary' }, 'Assess');
@@ -1405,7 +1392,7 @@
         const q = $('.q', b).value.trim(), a = $('.a', b).value.trim();
         if (q) turns.push({ speaker: 'interviewer', text: q }); if (a) turns.push({ speaker: 'participant', text: a });
       });
-      if (!turns.some(t => t.speaker === 'participant')) { result.show(notice('warn', 'Add at least one participant answer.')); return; }
+      if (!turns.some(t => t.speaker === 'participant')) { result.show(notice('idle', 'Add at least one participant answer.')); return; }
       const fd = new FormData(); fd.append('turns', JSON.stringify(turns)); clips.forEach(c => fd.append('audio', c.blob, c.name));
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/predict'), { method: 'POST', body: fd, timeout: 600000 }), r => renderDep(r, id));
     });
@@ -1414,7 +1401,7 @@
       h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Interview'), transcriptBtn, transcriptIn),
       transcriptErr,
       qaList, h('div', { style: 'margin-top:10px' }, h('button', { class: 'link small', onclick: () => addQa() }, 'Add a question')),
-      h('div', { class: 'section' }, h('h3', {}, 'Speech audio'), h('p', { class: 'cap' }, 'Converted to 16 kHz mono WAV in the browser before upload. Without audio the result is much less reliable.'),
+      h('div', { class: 'section' }, h('h3', {}, 'Speech audio'), h('p', { class: 'cap' }, 'Converted to 16 kHz mono WAV in the browser before upload.'),
         h('div', { class: 'row' }, recBtn, h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Upload'), recState), fileIn, clipList, audioErr),
       h('div', { class: 'actions' }, runBtn, runStatus));
     return { el: shell(id, input, result.el) };
@@ -1426,7 +1413,6 @@
     const phq = num(r.phq8_est);
     const band = phq == null ? null : PHQ.find(([, lo, hi]) => phq >= lo - .5 && phq <= hi + .5) || PHQ[PHQ.length - 1];
     const out = [verdict(pos ? 'crit' : 'good', pos ? 'Depressed' : 'Not depressed', `fusion ${pct(r.fusion_prob)} · threshold ${pct(r.threshold_used)}`)];
-    (r.warnings || []).forEach(w => out.push(notice('warn', w)));
     out.push(meter('Fusion (final)', r.fusion_prob, { threshold: r.threshold_used }),
       meter('Linguistic model', r.ling_prob, { note: 'BERT + markers' }),
       meter('Audio model', r.schnet_prob, { note: r.audio_used === false ? 'placeholder, no audio' : 'SchNet' }));
