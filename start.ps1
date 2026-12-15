@@ -12,6 +12,9 @@ $Root    = $PSScriptRoot
 # the depression weights, the Hugging Face cache, PACE-ASD and MS-G3D.
 $Runtime = if ($env:DIAG_RUNTIME) { $env:DIAG_RUNTIME } else { Join-Path $HOME 'diag-runtime' }
 $Venv    = Join-Path $Runtime 'venv\Scripts\python.exe'   # one environment for all five (requirements.txt)
+# A machine-wide PYTHONPATH or PYTHONHOME from another Python install would be put in front of the
+# environment's own paths. The servers inherit this shell's environment, so drop both here.
+Remove-Item Env:PYTHONPATH, Env:PYTHONHOME -ErrorAction SilentlyContinue
 # CPU threads per server. The math libraries reserve memory for every thread they may use; with the
 # default (12 here) the five servers reserved over 5 GB for under 0.5 GB of real use, which filled
 # the page file and the disk. Two threads each also keeps five servers from fighting over 6 cores.

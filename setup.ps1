@@ -14,6 +14,9 @@
 $Root    = $PSScriptRoot
 $Runtime = if ($env:DIAG_RUNTIME) { $env:DIAG_RUNTIME } else { Join-Path $HOME 'diag-runtime' }
 $Venv    = Join-Path $Runtime 'venv\Scripts\python.exe'
+# A PYTHONPATH or PYTHONHOME left on the machine by another Python install (for example one in another user's
+# profile) is put in front of this environment's own paths and breaks pip. This script runs without them.
+Remove-Item Env:PYTHONPATH, Env:PYTHONHOME -ErrorAction SilentlyContinue
 
 $PaceRepo   = 'https://github.com/neuro-paradigm/PACE-ASD.git'; $PaceTag     = 'v1.2.0'
 $Msg3dRepo  = 'https://github.com/kenziyuliu/MS-G3D.git';        $Msg3dCommit = '2f927f4'
