@@ -17,7 +17,7 @@ RUN pip install "scikit-learn==1.6.1" "numpy>=2,<3" "transformers>=4.40,<5" vade
         "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart
 
 WORKDIR /app
-COPY app.py .
+COPY app.py minds_model.py ./
 RUN useradd --create-home --uid 1000 app && mkdir -p /tmp/hf && chown app /tmp/hf
 USER app
 ENV MODEL_DIR=/models PORT=8000 HF_HOME=/tmp/hf

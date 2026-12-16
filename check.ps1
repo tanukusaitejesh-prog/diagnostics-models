@@ -47,10 +47,13 @@ $Checks = @(
        Read = { param($r) $r.prediction, $r.prob_asd } },
     @{ Name = 'Eye tracking'; Port = 8005; Path = '/api/v1/analyze'; Label = 'NO REFER'; Score = 0.298
        Body = @('-F', "file=@$Samples\asd-eye\session.csv", '-F', 'report=false')
-       Read = { param($r) $r.outcome, $r.score } }
+       Read = { param($r) $r.outcome, $r.score } },
+    @{ Name = 'MRI'; Port = 8006; Path = '/api/v1/analyze'; Label = 'TD'; Score = 0.4881
+       Body = @('-F', "case=@$Samples\asd-mri\demo_case.json")
+       Read = { param($r) $r.prediction, $r.asd_probability } }
 )
 
-Write-Host "Checking the five models against their samples...`n"
+Write-Host "Checking the $($Checks.Count) models against their samples...`n"
 $failed = 0
 foreach ($c in $Checks) {
     $line = '{0,-14}' -f $c.Name

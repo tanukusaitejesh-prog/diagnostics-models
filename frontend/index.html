@@ -383,7 +383,7 @@
       build: buildGaitPace },
     gait_skeletal: { cond: 'asd', slug: 'gait-skeletal', tab: 'Gait · skeletal', title: 'Gait — skeletal', prefix: '/gait-skeletal', port: 8004, build: buildGaitSkeletal },
     asd_eye: { cond: 'asd', slug: 'eye-tracking', tab: 'Eye tracking', title: 'Eye tracking — GazeTrack', prefix: '/asd-eye', port: 8005, build: buildEye },
-    asd_mri: { cond: 'asd', slug: 'mri', tab: 'MRI', title: 'MRI', soon: true, folder: 'asd/mri' },
+    asd_mri: { cond: 'asd', slug: 'mri', tab: 'MRI', title: 'MRI — fMRI + structural fusion', prefix: '/asd-mri', port: 8006, build: buildMri },
     schizoeye: { cond: 'schizophrenia', slug: 'eye-tracking', tab: 'Eye tracking', title: 'SchizoEye — eye tracking', prefix: '/schizoeye', port: 8002, build: buildSchizo },
     schizo_eeg: { cond: 'schizophrenia', slug: 'eeg', tab: 'EEG', title: 'EEG', soon: true, folder: 'schizophrenia/eeg' },
     depression_speech: { cond: 'depression', slug: 'speech', tab: 'Speech', title: 'Depression — speech', prefix: '/depression-speech', port: 8001, build: buildDepression },
@@ -462,7 +462,7 @@
   const gatewayUrl = () => settings.gateway == null ? defaultGateway() : norm(settings.gateway);
   const ov = id => settings.overrides[id] || (settings.overrides[id] = { url: '', key: '' });
   // settings.gateway == null means "automatic": use the gateway that served this page if /healthz answers,
-  // otherwise (plain static server, or file://) each model on its local port 8001-8005.
+  // otherwise (plain static server, or file://) each model on its local port 8001-8006.
   let autoLocal = !/^https?:$/.test(location.protocol);
   const localUrl = id => `http://${location.hostname || 'localhost'}:${MODELS[id].port}`;
   const baseUrl = id => ov(id).url ? norm(ov(id).url)
@@ -606,13 +606,13 @@
       h('label', { class: 'lbl' }, 'Gateway'), gw,
       h('p', { class: 'hint' }, 'Base address of the gateway (deploy/nginx.conf). Each model is reached at its path, for example ', h('span', { class: 'mono' }, '/gait-pace'), '. When this page is served by the gateway, its own address works.'),
       settings.gateway == null && h('p', { class: 'hint' }, autoLocal
-        ? 'Automatic: no gateway answers at this page’s address, so each model is reached on its local port (8001–8005).'
+        ? 'Automatic: no gateway answers at this page’s address, so each model is reached on its local port (8001–8006).'
         : 'Automatic: using the gateway that served this page.'),
       h('label', { class: 'lbl' }, 'API key'), gk,
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: apply }, 'Save and check')),
       h('div', { class: 'presets' },
         h('button', { class: 'btn', onclick: async () => { settings.gateway = null; LIVE.forEach(id => { ov(id).url = ''; }); saveSettings(); await detectGateway(); buildDrawer(); checkAll(); } }, 'Automatic'),
-        h('button', { class: 'btn', onclick: () => { settings.gateway = ''; LIVE.forEach(id => { ov(id).url = `http://localhost:${MODELS[id].port}`; }); saveSettings(); buildDrawer(); checkAll(); } }, 'Local servers on 8001–8005')),
+        h('button', { class: 'btn', onclick: () => { settings.gateway = ''; LIVE.forEach(id => { ov(id).url = `http://localhost:${MODELS[id].port}`; }); saveSettings(); buildDrawer(); checkAll(); } }, 'Local servers on 8001–8006')),
       h('hr', { class: 'sep' }),
       ...rows);
     renderStatus();
@@ -775,7 +775,7 @@
         h('button', { class: 'link small', onclick: () => { holder.replaceChildren(zone, err); onFile(null); } }, 'Remove')), err);
       onFile(sel.file);
     }
-    return { el: h('div', {}, holder, inputs), setAccept(a, l) { input.accept = a; acceptText = a; if (l) label = l; paint(); } };
+    return { el: h('div', {}, holder, inputs), set: f => set({ file: f, path: f.name }), setAccept(a, l) { input.accept = a; acceptText = a; if (l) label = l; paint(); } };
   }
 
   // ---------------------------------------------------------------- result widgets
@@ -1225,6 +1225,127 @@
     out.push(h('p', { class: 'hint' }, 'Screening aid, not a diagnosis. A non-elevated result does not exclude autism.'));
     const { report_html, ...rest } = r;
     out.push(rawJson(rest));
+    return out;
+  }
+
+  // ======================================================================= ASD · MRI (Fusion 0.7664)
+  // Two inputs: a prepared case JSON (scores in a second), or a resting-state BOLD scan plus the structural
+  // measures of the same visit (the server processes the scan: several minutes).
+  function buildMri(id) {
+    const result = resultPane(id);
+    let mode = 'scan', caseFile = null, bold = null, sidecar = null, anat = null;
+    const tabs = h('div', { class: 'row', style: 'gap:6px; margin-bottom:12px', role: 'tablist' });
+    const scanPane = h('div', {}), casePane = h('div', { hidden: true });
+    const setMode = m => {
+      mode = m; scanPane.hidden = m !== 'scan'; casePane.hidden = m !== 'case';
+      for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.m === m));
+    };
+    tabs.append(...[['scan', 'Scan'], ['case', 'Prepared case']].map(([m, t]) => h('button', { class: 'seg', role: 'tab', 'data-m': m, onclick: () => setMode(m) }, t)));
+
+    // A BOLD NIfTI, with its BIDS .json sidecar if it is given too (for the repetition time).
+    const boldZone = dropzone({ accept: '.nii,.gz,.json', label: '4D resting-state BOLD (.nii or .nii.gz), with its .json sidecar if you have it',
+      resolve(list) {
+        const scan = list.find(x => /\.nii(\.gz)?$/i.test(x.path));
+        if (!scan) return { error: 'Choose a .nii or .nii.gz BOLD scan.' };
+        const side = list.find(x => /\.json$/i.test(x.path));
+        sidecar = side ? side.file : null;
+        return { file: scan.file, path: scan.path, note: side ? `TR from ${side.path}` : 'TR from the scan header' };
+      },
+      onFile: f => { bold = f; if (!f) sidecar = null; } });
+
+    // The 185 structural measures: one JSON, or FreeSurfer 5.1's three stats files (or its stats folder).
+    const STATS = { lh: /lh\.aparc\.a2009s\.stats$/i, rh: /rh\.aparc\.a2009s\.stats$/i, aseg: /(^|\/)aseg\.stats$/i };
+    const anatZone = dropzone({ accept: '.json,.stats', folder: true,
+      label: 'The 185 measures as JSON, or FreeSurfer 5.1 lh.aparc.a2009s.stats, rh.aparc.a2009s.stats and aseg.stats',
+      resolve(list) {
+        const json = list.find(x => /\.json$/i.test(x.path));
+        if (json) { anat = { json: json.file }; return { file: json.file, path: json.path, note: 'structural measures' }; }
+        const found = Object.fromEntries(Object.entries(STATS).map(([k, re]) => [k, list.find(x => re.test(x.path))]));
+        const missing = Object.keys(STATS).filter(k => !found[k]);
+        if (missing.length) return { error: `Choose a measures JSON, or all three FreeSurfer stats files (missing: ${missing.map(k => k === 'aseg' ? 'aseg.stats' : k + '.aparc.a2009s.stats').join(', ')}).` };
+        anat = { lh: found.lh.file, rh: found.rh.file, aseg: found.aseg.file };
+        return { file: found.aseg.file, path: 'FreeSurfer stats (3 files)', note: 'lh, rh and aseg' };
+      },
+      onFile: f => { if (!f) anat = null; } });
+
+    const age = h('input', { type: 'number', min: '1', max: '110', step: 'any', placeholder: 'e.g. 14' });
+    const sex = h('select', {}, h('option', { value: '' }, 'Choose'), h('option', { value: '1' }, 'Male'), h('option', { value: '2' }, 'Female'));
+    const site = h('input', { type: 'text', placeholder: 'e.g. NYU', spellcheck: 'false' });
+    const caseId = h('input', { type: 'text', placeholder: 'Optional, no names', spellcheck: 'false' });
+    const field = (label, el) => h('div', {}, h('label', { class: 'lbl' }, label), el);
+    scanPane.append(
+      h('label', { class: 'lbl' }, 'Resting-state fMRI'), boldZone.el,
+      h('label', { class: 'lbl' }, 'Structural MRI measures (same visit)'), anatZone.el,
+      h('div', { style: 'display:grid; grid-template-columns:1fr 1fr; gap:0 12px' },
+        field('Age (years)', age), field('Sex', sex), field('Site ID', site), field('Case ID', caseId)),
+      h('p', { class: 'hint' }, 'The scan is processed on this computer: motion correction, registration to MNI space and AAL connectivity. Allow several minutes.'));
+
+    const caseZone = dropzone({ accept: '.json', label: 'Prepared case (.json): metadata, motion, 185 structural and 6,670 connectivity values', onFile: f => { caseFile = f; } });
+    const demoBtn = h('button', { class: 'link small' }, 'Load the demo case');
+    demoBtn.addEventListener('click', async () => {
+      try { const d = await api(id, endpoint(id, 'sample', '/sample')); caseZone.set(new File([JSON.stringify(d)], 'demo-case.json', { type: 'application/json' })); }
+      catch (e) { result.show(notice('crit', e.message)); }
+    });
+    casePane.append(caseZone.el, h('div', { class: 'row', style: 'margin-top:8px' }, demoBtn),
+      h('p', { class: 'hint' }, 'The demo case is synthetic: a software check, not a person.'));
+
+    const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
+    const runStatus = h('span', { class: 'status-text' });
+    runBtn.addEventListener('click', () => {
+      const fd = new FormData();
+      if (mode === 'case') {
+        if (!caseFile) { result.show(notice('idle', 'Choose a prepared case JSON, or load the demo case.')); return; }
+        fd.append('case', caseFile, caseFile.name);
+      } else {
+        if (!bold) { result.show(notice('idle', 'Choose the BOLD scan.')); return; }
+        if (!anat) { result.show(notice('idle', 'Add the structural measures: a JSON of the 185 measures, or the three FreeSurfer stats files.')); return; }
+        if (!age.value || !sex.value || !site.value.trim()) { result.show(notice('idle', 'Enter the age, sex and site ID.')); return; }
+        fd.append('bold', bold, bold.name);
+        if (sidecar) fd.append('sidecar', sidecar, sidecar.name);
+        if (anat.json) fd.append('anatomy', anat.json, anat.json.name);
+        else { fd.append('lh_stats', anat.lh, 'lh.aparc.a2009s.stats'); fd.append('rh_stats', anat.rh, 'rh.aparc.a2009s.stats'); fd.append('aseg_stats', anat.aseg, 'aseg.stats'); }
+        fd.append('age_years', age.value); fd.append('sex_abide', sex.value); fd.append('site_id', site.value.trim()); fd.append('case_id', caseId.value.trim());
+      }
+      result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 1800000 }), renderMri);
+    });
+    setMode('scan');
+    const input = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'MRI')),
+      tabs, scanPane, casePane, h('div', { class: 'actions' }, runBtn, runStatus));
+    return { el: shell(id, input, result.el) };
+  }
+
+  function renderMri(r) {
+    const p = num(r.asd_probability ?? r.score), thr = num(r.threshold) ?? 0.5;
+    const pos = r.asd_predicted === true || String(r.prediction).toUpperCase() === 'ASD';
+    const c = r.checks || {}, br = r.branches || {};
+    const sub = [`P(ASD) ${pct(p)}`, `threshold ${pct(thr)}`, c.usable_frames != null && `${c.usable_frames} fMRI frames`].filter(Boolean).join(' · ');
+    const out = [verdict(pos ? 'crit' : 'good', pos ? 'Above threshold — ASD-like brain pattern' : 'Below threshold — typical brain pattern', sub),
+      meter('P(ASD)', p, { threshold: thr })];
+
+    const NAMES = { anatomy: 'Structural MRI', fc: 'Functional connectivity' };
+    const keys = Object.keys(br);
+    if (keys.length) {
+      out.push(section('What drove this result', 'Contribution of each part to the log-odds of ASD: positive pushes towards ASD, negative towards typical.',
+        withData(bars(keys.map(k => ({ label: NAMES[k] || pretty(k), sub: `${br[k].count} features`, value: Math.abs(num(br[k].log_odds) || 0) })),
+          { fmt: v => v }), keys.map(k => ({ part: NAMES[k] || k, features: br[k].count, log_odds: br[k].log_odds })))));
+      out[out.length - 1].querySelectorAll('.bv').forEach((el, i) => { const v = num(br[keys[i]].log_odds) || 0; el.textContent = (v > 0 ? '+' : '') + fix(v, 2); });
+      const top = keys.flatMap(k => (br[k].top || []).map(t => ({ ...t, part: NAMES[k] || k })));
+      if (top.length) out.push(section('Strongest single features', 'The five largest contributions in each part.',
+        dataTable(top, [{ label: 'Part', get: t => t.part }, { label: 'Feature', get: t => t.feature },
+          { label: 'Value', get: t => t.observed == null ? '—' : `${fix(t.observed, t.unit === 'Fisher z' ? 3 : 2)} ${t.unit}` },
+          { label: 'SD', get: t => fix(t.standardized, 2) }, { label: 'Log-odds', get: t => (t.log_odds > 0 ? '+' : '') + fix(t.log_odds, 3) }])));
+    }
+
+    const f = (r.processing && r.processing.fmri) || {};
+    out.push(section('Details', '', kv([
+      ['Input', r.mode === 'scan' ? 'BOLD scan processed here' : 'Prepared case'],
+      ['Case', r.case], ['Structural measures', r.anatomy_input],
+      ['fMRI frames used', c.usable_frames], ['Frames in the scan', f.input_frames], ['Frames removed for motion', f.censored_frames],
+      ['Repetition time', c.tensor_tr != null ? `${fix(c.tensor_tr, 2)} s` : null], ['Mean head motion (FD)', c.mean_fd != null ? `${fix(c.mean_fd, 3)} mm` : null],
+      ['Site adjustment', c.site_adjusted ? 'fitted for this site' : 'pooled (no fitted offset for this site)'],
+      ['Absent thickness values filled', c.imputed], ['Model', r.model]])));
+    out.push(h('p', { class: 'hint' }, 'Research model score for the ABIDE ASD label (ROC AUC 0.7664 on development validation cases). Not a diagnosis.'));
+    out.push(rawJson(r));
     return out;
   }
 

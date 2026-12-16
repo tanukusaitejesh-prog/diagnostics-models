@@ -2,6 +2,10 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 
+# The DGX images are built on Linux: their shell scripts and Dockerfiles keep LF line endings.
+dgx/**/*.sh text eol=lf
+dgx/**/Dockerfile text eol=lf
+
 # Model files are binary: never diff or convert them.
 *.pth binary
 *.pt binary

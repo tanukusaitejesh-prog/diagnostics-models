@@ -1,17 +1,19 @@
-# Starts the five model servers on this laptop, each in its own minimized window, then opens the page.
+# Starts the six model servers on this laptop, each in its own minimized window, then opens the page.
 #
 #   start.cmd               (or: powershell -ExecutionPolicy Bypass -File start.ps1)
 #   stop.cmd                (or: ... start.ps1 -Stop)
+#   start.ps1 -NoPage       starts the models without opening the page
 #
 # Closing a server's window stops that server. Servers listen on 127.0.0.1 only, so nothing is
 # reachable from other machines. A model already running on its port is left alone.
-param([switch]$Stop)
+param([switch]$Stop, [switch]$NoPage)
 
 $Root    = $PSScriptRoot
 # What is not in the repository lives in the runtime folder that setup.ps1 fills: the Python environment,
 # the depression weights, the Hugging Face cache, PACE-ASD and MS-G3D.
 $Runtime = if ($env:DIAG_RUNTIME) { $env:DIAG_RUNTIME } else { Join-Path $HOME 'diag-runtime' }
-$Venv    = Join-Path $Runtime 'venv\Scripts\python.exe'   # one environment for all five (requirements.txt)
+$Venv    = Join-Path $Runtime 'venv\Scripts\python.exe'   # one environment for five of them (requirements-libraries.txt)
+$VenvMri = Join-Path $Runtime 'venv-mri\Scripts\python.exe'   # MRI's own: its model needs scikit-learn 1.9.1, the others 1.6.1
 # A machine-wide PYTHONPATH or PYTHONHOME from another Python install would be put in front of the
 # environment's own paths. The servers inherit this shell's environment, so drop both here.
 Remove-Item Env:PYTHONPATH, Env:PYTHONHOME -ErrorAction SilentlyContinue
@@ -30,7 +32,9 @@ $Models = @(
     @{ Name = 'gait-skeletal';     Port = 8004; Dir = 'asd\gait-skeletal';       Py = $Venv
        Env = @{ MODEL_DIR = "$Root\weights\gait-skeletal"; MSG3D_DIR = "$Runtime\ms-g3d" } },
     @{ Name = 'asd-eye';           Port = 8005; Dir = 'asd\eye';                 Py = $Venv
-       Env = @{} }   # model file is in the folder
+       Env = @{} },  # model file is in the folder
+    @{ Name = 'asd-mri';           Port = 8006; Dir = 'asd\mri';                 Py = $VenvMri
+       Env = @{ MODEL_DIR = "$Runtime\mri-fusion" } }
 )
 
 # Returns the id of the process listening on the port, or nothing.
@@ -75,10 +79,12 @@ if ($Stop) {
 }
 
 # ---- start
+$launched = [System.Collections.ArrayList]@()   # the models to wait for: started now, or already running
 foreach ($m in $Models) {
-    if (Get-Listener $m.Port) { Write-Host ("running  {0,-18} :{1} (left as is)" -f $m.Name, $m.Port); continue }
+    if (Get-Listener $m.Port) { Write-Host ("running  {0,-18} :{1} (left as is)" -f $m.Name, $m.Port); [void]$launched.Add($m); continue }
     $missing = @($m.Py) + @($m.Env.Values) | Where-Object { -not $_ -or -not (Test-Path $_) }
     if ($missing) { Write-Host ("SKIPPED  {0,-18} missing: {1} (run setup.cmd first)" -f $m.Name, ($missing -join ', ')) -ForegroundColor Yellow; continue }
+    [void]$launched.Add($m)
 
     # Child processes inherit this shell's environment, so set it per model and clear the last model's values.
     foreach ($k in 'MODEL_DIR', 'HF_HOME', 'MSG3D_DIR') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
@@ -96,11 +102,15 @@ foreach ($m in $Models) {
     Write-Host ("started  {0,-18} :{1}" -f $m.Name, $m.Port)
 }
 
-Start-Process (Join-Path $Root 'frontend\index.html')
-Write-Host "`nOpened frontend\index.html. Waiting for the models to load (the page shows each one as it gets ready)..."
+if (-not $NoPage) {
+    Start-Process (Join-Path $Root 'frontend\index.html')
+    Write-Host "`nOpened frontend\index.html. Waiting for the models to load (the page shows each one as it gets ready)..."
+} else {
+    Write-Host "`nWaiting for the models to load..."
+}
 
 $deadline = (Get-Date).AddMinutes(5)
-$pending = [System.Collections.ArrayList]@($Models)
+$pending = [System.Collections.ArrayList]@($launched)
 while ($pending.Count -and (Get-Date) -lt $deadline) {
     foreach ($m in @($pending)) {
         try {
@@ -111,4 +121,4 @@ while ($pending.Count -and (Get-Date) -lt $deadline) {
     if ($pending.Count) { Start-Sleep -Seconds 2 }
 }
 foreach ($m in $pending) { Write-Host ("NOT READY {0,-17} :{1}  open its window to see why" -f $m.Name, $m.Port) -ForegroundColor Yellow }
-if (-not $pending.Count) { Write-Host "`nAll five models are ready. Run stop.cmd to stop them." }
+if (-not $pending.Count) { Write-Host ("`n{0} of {1} models are ready. Run stop.cmd to stop them." -f $launched.Count, $Models.Count) }

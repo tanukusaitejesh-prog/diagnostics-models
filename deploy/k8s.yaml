@@ -3,10 +3,10 @@
 #
 # 1. Build and push the images (or `kind load docker-image` / `minikube image load` for a local cluster):
 #      docker compose -f deploy/docker-compose.yml build
-#      docker tag diag/gait-pace:latest <registry>/diag/gait-pace:latest && docker push ...   (x5)
+#      docker tag diag/gait-pace:latest <registry>/diag/gait-pace:latest && docker push ...   (x6)
 #    then replace the `image:` lines below with <registry>/diag/<name>:latest.
 # 2. Put the model files on the `model-weights` volume, one sub-folder per model:
-#      depression-speech/  schizoeye/  gait-pace/  gait-skeletal/      (same as deploy/weights/)
+#      depression-speech/  schizoeye/  gait-pace/  gait-skeletal/  asd-mri/      (same as deploy/weights/)
 #    asd-eye needs none: its model is built into the image.
 # 3. kubectl apply -f deploy/k8s.yaml
 #    kubectl -n diagnostics create configmap gateway-nginx --from-file=default.conf=deploy/nginx.conf
@@ -237,6 +237,48 @@ kind: HorizontalPodAutoscaler
 metadata: { name: asd-eye, namespace: diagnostics }
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: asd-eye }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+# ---------------------------------------------------------------------------------------- asd-mri
+# Fusion 0.7664: a scan takes minutes of CPU (motion correction, registration) and about 3 GB of memory.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: asd-mri, namespace: diagnostics, labels: { app: asd-mri, condition: asd } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: asd-mri } }
+  template:
+    metadata: { labels: { app: asd-mri, condition: asd } }
+    spec:
+      containers:
+        - name: server
+          image: diag/asd-mri:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: API_KEYS, valueFrom: { secretKeyRef: { name: diag-api-keys, key: API_KEYS } } }
+          volumeMounts:
+            - { name: weights, mountPath: /models, subPath: asd-mri, readOnly: true }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /livez, port: 8000 }, periodSeconds: 20, failureThreshold: 3 }
+          resources:
+            requests: { cpu: "2", memory: 3Gi }
+            limits: { memory: 6Gi }
+      volumes:
+        - { name: weights, persistentVolumeClaim: { claimName: model-weights, readOnly: true } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: asd-mri, namespace: diagnostics }
+spec: { selector: { app: asd-mri }, ports: [{ port: 8000, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: asd-mri, namespace: diagnostics }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: asd-mri }
   minReplicas: 1
   maxReplicas: 3
   metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]

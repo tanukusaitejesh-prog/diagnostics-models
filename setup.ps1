@@ -4,11 +4,13 @@
 # Everything that is not in this repository goes into the runtime folder (default: %USERPROFILE%\diag-runtime,
 # or set DIAG_RUNTIME first). Keep that folder out of OneDrive: the Python environment alone is over 2 GB.
 #
-#   <runtime>\venv                         Python environment for all five servers (requirements.txt)
+#   <runtime>\venv                         Python environment for five of the servers (requirements-libraries.txt)
 #   <runtime>\PACE-ASD                     gait-pace code and checkpoints (public, tag v1.2.0)
 #   <runtime>\ms-g3d                       MS-G3D code used by gait-skeletal (public, pinned commit)
 #   <runtime>\weights\depression-speech    unzipped from depression\depression_models_colab.zip
 #   <runtime>\hf                           Bio_ClinicalBERT, downloaded from Hugging Face
+#   <runtime>\venv-mri                     MRI's own Python environment (asd\mri\requirements.txt: scikit-learn 1.9.1)
+#   <runtime>\mri-fusion                   unzipped from asd\mri\Fusion-07664-...zip, plus the AAL SPM12 atlas
 #
 # Safe to run again: finished steps are skipped.
 $Root    = $PSScriptRoot
@@ -46,7 +48,7 @@ New-Item -ItemType Directory -Force $Runtime | Out-Null
 Step "Python environment"
 if (-not (Test-Path $Venv)) { Run $py -m venv (Join-Path $Runtime 'venv') }
 Run $Venv -m pip install --upgrade pip --quiet
-Run $Venv -m pip install -r (Join-Path $Root 'requirements.txt')
+Run $Venv -m pip install -r (Join-Path $Root 'requirements-libraries.txt')
 
 Step "MediaPipe for gait-pace video upload (see requirements-video.txt)"
 $ErrorActionPreference = 'Continue'   # optional step: a failure here must not stop setup
@@ -90,4 +92,21 @@ Step "Bio_ClinicalBERT (about 430 MB, depression)"
 $env:HF_HOME = Join-Path $Runtime 'hf'
 Run $Venv -c "from transformers import AutoModel, AutoTokenizer; n='emilyalsentzer/Bio_ClinicalBERT'; AutoTokenizer.from_pretrained(n); AutoModel.from_pretrained(n); print('ready')"
 
-Write-Host "`nSetup finished. Double-click start.cmd to start the five models and open the page." -ForegroundColor Green
+Step "MRI model: its own Python environment"
+$VenvMri = Join-Path $Runtime 'venv-mri\Scripts\python.exe'
+if (-not (Test-Path $VenvMri)) { Run $py -m venv (Join-Path $Runtime 'venv-mri') }
+Run $VenvMri -m pip install --upgrade pip --quiet
+Run $VenvMri -m pip install -r (Join-Path $Root 'asd\mri\requirements.txt')
+
+Step "MRI model package and the AAL SPM12 atlas"
+$mri = Join-Path $Runtime 'mri-fusion'
+if (-not (Test-Path (Join-Path $mri 'engine.py'))) {
+    $zip = Get-ChildItem (Join-Path $Root 'asd\mri') -Filter 'Fusion-*.zip' | Select-Object -First 1
+    if (-not $zip) { throw "The MRI model zip (Fusion-*.zip) is missing from asd\mri" }
+    Expand-Archive $zip.FullName -DestinationPath $mri -Force
+} else { Write-Host "package already there" }
+# The atlas is fetched once with Nilearn (about 2 MB); the package checks it against its SHA-256.
+Push-Location $mri
+try { Run $VenvMri inference.py fetch-atlas } finally { Pop-Location }
+
+Write-Host "`nSetup finished. Double-click start.cmd to start the six models and open the page." -ForegroundColor Green

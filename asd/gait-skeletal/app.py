@@ -40,7 +40,6 @@ CONDITION = "asd"
 NAME = "ASD gait - skeletal (Explainable-ASD-Gait, angular MS-G3D + biomechanics)"
 VERSION = "2.0.0"
 
-MODEL_DIR = Path(os.getenv("MODEL_DIR", "/models"))
 API_KEYS = {k.strip() for k in os.getenv("API_KEYS", "").split(",") if k.strip()}
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
 MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "100")) * 1024 * 1024)
@@ -133,102 +132,9 @@ def health():
 
 
 # =============================================================================
-# Model
+# Model code: minds_model.py
 # =============================================================================
-M: dict = {}
-
-
-def _msg3d_dir() -> Path:
-    for p in (os.getenv("MSG3D_DIR"), MODEL_DIR / "ms-g3d", "/opt/ms-g3d"):
-        if p and (Path(p) / "model" / "msg3d.py").exists() and (Path(p) / "utils.py").exists():
-            return Path(p)
-    raise FileNotFoundError("MS-G3D repository not found (need utils.py and model/msg3d.py). Put it in "
-                            "MODEL_DIR/ms-g3d or set MSG3D_DIR; git clone https://github.com/kenziyuliu/MS-G3D.git")
-
-
-def load_model():
-    msg3d = _msg3d_dir()
-    artifacts = Path(os.getenv("ARTIFACT_DIR") or MODEL_DIR / "v40_artifacts")
-    if not (MODEL_DIR / "backend").exists():
-        raise FileNotFoundError(f"{MODEL_DIR / 'backend'} not found: MODEL_DIR must be the explainable-asd-gait folder.")
-    os.environ["ASD_ARTIFACT_DIR"] = str(artifacts)   # read by backend/config.py
-    os.environ["ASD_MSG3D_REPO"] = str(msg3d)
-    for p in (str(MODEL_DIR), str(msg3d)):             # ms-g3d ends up first: its `model` package must win
-        if p in sys.path:
-            sys.path.remove(p)
-        sys.path.insert(0, p)
-    from backend.inference import Predictor
-    from backend.ntu_features import parse_skeleton_full
-    M.update(predictor=Predictor(), parse=parse_skeleton_full, artifacts=str(artifacts), msg3d=str(msg3d))
-
-
-def _fields(expl: dict) -> dict:
-    """Same fields the combined API returned (combined_inference._extract_expl_fields), plus the
-    quality / stability / input blocks the combined API dropped."""
-    symmetry = expl.get("symmetry", []) or []
-    cs = expl.get("clinical_summary", {}) or {}
-    asym = []
-    for s in symmetry:
-        asym.append({"pair": s.get("pair"), "coordination": s.get("coordination"), "typical": s.get("typical"),
-                     "deficit": round(float(s.get("typical", 0) or 0) - float(s.get("coordination", 0) or 0), 3),
-                     "status": s.get("status", "typical")})
-    out = {
-        "model": "Explainable-ASD-Gait",
-        "prediction": "ASD" if expl.get("is_atypical") else "TD",
-        "prob_asd": round(float(expl.get("final_risk_score", 0.0)), 4),
-        "threshold": expl.get("decision_threshold"),
-        "borderline": expl.get("borderline", False),
-        "decision_mode": expl.get("decision_mode", "fusion"),
-        "primary_region": cs.get("primary_driver"),
-        "severity": cs.get("severity"),
-        "bilateral_asymmetry": asym,
-        "flagged_asymmetry": [a["pair"] for a in asym if a["status"] == "reduced"],
-        "regional_breakdown": expl.get("regional_breakdown", []),
-        "top_kinematic_markers": expl.get("kinematic_markers", []),
-        "kinematic_findings": expl.get("kinematic_findings", []),
-        "hc_risk": cs.get("hc_risk"),
-        "embedding_risk": cs.get("embedding_risk"),
-        "timeline": expl.get("timeline", []),
-    }
-    for k in ("quality", "result_stability", "input_meta", "flagged_moments", "disclaimer"):
-        if expl.get(k) is not None:
-            out[k] = expl[k]
-    return out
-
-
-def _timestamps_usable(path: str) -> bool:
-    """True when the first column holds time stamps the model's parser can read, so the frame rate it
-    returns came from the file. backend/ntu_features.fps_from_timestamps returns 30 fps both for a
-    30 fps file and for time stamps it cannot read; this tells the two apart, so the form's fps is used
-    in the second case. Same reading rule: 'H:M:S:ms' or 'H:M:S.ms', at least two increasing values."""
-    import re
-    import pandas as pd
-    try:
-        column = pd.read_csv(path, usecols=[0]).iloc[:, 0]
-    except Exception:
-        return False
-
-    def to_sec(s):
-        a = re.split("[:.]", str(s).replace(")", ""))
-        try:
-            return int(a[0]) * 3600 + int(a[1]) * 60 + int(a[2]) + int(a[3]) / 1000.0
-        except Exception:
-            return None
-
-    t = [x for x in (to_sec(v) for v in column) if x is not None]
-    return len(t) >= 2 and bool(np.any(np.diff(t) > 0))
-
-
-def run_skeletal(path: str, fps: float) -> dict:
-    raw75, detected_fps = M["parse"](path)
-    if raw75 is None:
-        raise ValueError("Could not parse the file as an NTU skeleton CSV. Expected 76 columns: "
-                         "[timestamp, x0,y0,z0 ... x24,y24,z24].")
-    from_file = _timestamps_usable(path) and bool(detected_fps and detected_fps > 0)
-    eff_fps = detected_fps if from_file else fps
-    out = _fields(M["predictor"].analyze_report(raw75, fps=eff_fps, source_kind="kinect", fuse=True))
-    out["input"] = {"frames": int(len(raw75)), "fps": float(eff_fps), "fps_source": "file" if from_file else "form"}
-    return out
+from minds_model import MODEL_DIR, load_model, run_skeletal  # noqa: E402,F401
 
 
 # =============================================================================

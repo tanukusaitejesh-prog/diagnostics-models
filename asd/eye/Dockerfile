@@ -11,7 +11,7 @@ RUN pip install numpy pandas "scikit-learn==1.6.1" joblib \
         "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart
 
 WORKDIR /app
-COPY app.py inference.py feature_engineering.py report.py frozen_model.joblib ./
+COPY app.py minds_model.py inference.py feature_engineering.py report.py frozen_model.joblib ./
 RUN useradd --create-home --uid 1000 app
 USER app
 ENV CODE_DIR=/app MODEL_DIR=/models PORT=8000

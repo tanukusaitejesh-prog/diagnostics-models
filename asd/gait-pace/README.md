@@ -34,7 +34,7 @@ Give it **one** of these three, showing one person walking:
 ## What it needs to run
 
 - **PACE-ASD v1.2.0**: its code and its 15 trained checkpoints (`models/release/`). `setup.cmd` clones it into `%USERPROFILE%\diag-runtime\PACE-ASD`, and `MODEL_DIR` points there.
-- **Python packages** from `requirements.txt`: PyTorch 2.6 (CPU), NumPy, PyYAML.
+- **Python packages** from `requirements-libraries.txt`: PyTorch 2.6 (CPU), NumPy, PyYAML.
 - **For videos only:** MediaPipe 0.10.21 and OpenCV (`requirements-video.txt`). Without them, videos are refused, but pose files still work.
 - **A CPU is enough.** A clip takes about 2 s with the 2 threads `start.ps1` gives each server. A video adds the time to find the pose.
 

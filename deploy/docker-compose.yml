@@ -8,9 +8,10 @@
 #   weights/schizoeye/           model.pkl, label_encoder.pkl, feature_names.pkl
 #   weights/gait-pace/           the PACE-ASD folder from gait_api_dgx (or the public 1.2.0 release)
 #   weights/gait-skeletal/       the explainable-asd-gait folder from gait_api_dgx
+#   weights/asd-mri/             the unzipped Fusion package with atlas-data/ (setup.cmd's <runtime>\mri-fusion)
 # asd-eye needs no weights folder: its 200 KB frozen_model.joblib is built into the image.
 # Optional: API_KEYS=key1,key2 in deploy/.env turns on X-API-Key checks in every model server.
-# Each server is also reachable directly on 8001-8005 (handy while developing one model).
+# Each server is also reachable directly on 8001-8006 (handy while developing one model).
 name: diagnostics
 
 x-model: &model
@@ -60,6 +61,13 @@ services:
     image: diag/asd-eye:latest
     ports: ["8005:8000"]
 
+  asd-mri:
+    <<: *model
+    build: ../asd/mri
+    image: diag/asd-mri:latest
+    volumes: ["${WEIGHTS:-./weights}/asd-mri:/models:ro"]
+    ports: ["8006:8000"]
+
   gateway:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -67,7 +75,7 @@ services:
       - ../frontend:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports: ["8080:8080"]
-    depends_on: [depression-speech, schizoeye, gait-pace, gait-skeletal, asd-eye]
+    depends_on: [depression-speech, schizoeye, gait-pace, gait-skeletal, asd-eye, asd-mri]
 
 volumes:
   hf-cache: {}

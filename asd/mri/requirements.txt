@@ -1,0 +1,19 @@
+# MRI model (asd\mri) only: its own environment (venv-mri). The Fusion package needs scikit-learn 1.9.1,
+# the other five models 1.6.1, so they cannot share one. The first block is the package's own requirements.txt.
+scikit-learn==1.9.1
+joblib==1.5.3
+numpy==2.4.6
+scipy==1.15.3
+pandas==2.3.3
+narwhals==2.31.0
+threadpoolctl==3.6.0
+nibabel==5.4.2
+nilearn==0.14.1
+dipy==1.12.1
+packaging==26.4
+requests==2.34.2
+
+# The MINDS server around it (same versions as requirements.txt)
+fastapi==0.116.1
+uvicorn==0.35.0
+python-multipart==0.0.20

@@ -60,7 +60,7 @@ The **participant's** speech, in one or more clips:
   - PyTorch **2.6** or later;
   - transformers 4.56.2.
 
-  Also needed: torchaudio, soundfile and vaderSentiment. All are in `requirements.txt`.
+  Also needed: torchaudio, soundfile and vaderSentiment. All are in `requirements-libraries.txt`.
 - **The slowest of the five to start,** about 1–2 minutes. After that, about 7 s per interview with audio, on CPU.
 
 ## Run it

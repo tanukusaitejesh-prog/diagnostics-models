@@ -1,0 +1,20 @@
+# Conda environment for SchizoEye - schizophrenia from 59 eye-movement features (XGBoost): inference only.
+# Written from the versions the model is tested with (MINDS check.cmd), with no platform build strings, so
+# `conda env create` resolves it on the DGX (Linux). Once it is built there, `conda env export --no-builds`
+# gives the DGX's own record of it.
+# conda-forge only: the `defaults` channel needs its terms of service accepted first on recent Miniconda images.
+
+name: minds-schizoeye
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - numpy==2.5.2
+      - scipy==1.16.3
+      - pandas==2.3.3
+      - joblib==1.5.2
+      - scikit-learn==1.6.1   # the model pickles were saved with 1.6.1
+      - xgboost==3.3.0

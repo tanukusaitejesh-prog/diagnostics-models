@@ -6,7 +6,7 @@ browser ─► gateway ──────┼─ /gait-skeletal/      ─►  asd
                          ├─ /asd-eye/            ─►  asd/eye                  (GazeTrack, eye-tracker session CSV)
            (nginx:       ├─ /schizoeye/          ─►  schizophrenia/schizoeye  (SchizoEye, 59 eye features)
            frontend +    ├─ /depression-speech/  ─►  depression/speech        (SchNet + Bio_ClinicalBERT fusion)
-           routes)       ├─ (later) /mri/        ─►  asd/mri
+           routes)       ├─ /asd-mri/            ─►  asd/mri                  (Fusion 0.7664: resting-state fMRI + structural MRI)
                          └─ (later) /eeg/        ─►  schizophrenia/eeg
 ```
 
@@ -14,12 +14,12 @@ browser ─► gateway ──────┼─ /gait-skeletal/      ─►  asd
 
 1. **The first time on a laptop:** double-click `setup.cmd`. It takes 10–20 minutes and needs the internet. It needs Python 3.12 and Git first; see [Run](#run) below.
 2. **Every time:** double-click `start.cmd`.
-   - It starts the five models, each in its own small window.
+   - It starts the six models, each in its own small window.
    - It opens the MINDS page in your browser. A model shows *Loading model* until it is ready; the first start takes 2–3 minutes.
 3. **To use a model:** in the page, choose the condition (**ASD**, **Schizophrenia** or **Depression**), then the model's tab. Give it the input described in the table below, then press the button under it: **Analyze** for the gait and ASD eye-tracking models, **Classify** for schizophrenia, or **Assess** for depression.
 4. **When you are done:** double-click `stop.cmd`.
 
-**To check that everything works** (after setup on a new laptop, or after a change): start the models, wait until the page shows them all ready, then double-click `check.cmd`. It sends each model its sample from `samples/` and should print **PASS** five times, in about 20 seconds.
+**To check that everything works** (after setup on a new laptop, or after a change): start the models, wait until the page shows them all ready, then double-click `check.cmd`. It sends each model its sample from `samples/` and should print **PASS** six times, in about 20 seconds.
 
 ### The script files
 
@@ -29,9 +29,9 @@ The scripts are Windows ones: `.cmd` files are **batch files** (what you double-
 |---|---|
 | `setup.cmd` | Double-click once on a new laptop. It runs `setup.ps1`. |
 | `setup.ps1` | Builds the runtime folder `%USERPROFILE%\diag-runtime`: the Python environment, PACE-ASD, MS-G3D, the depression weights and Bio_ClinicalBERT. Safe to run again: it skips what is done. |
-| `start.cmd` | Double-click to start the five models and open the page. It runs `start.ps1`. |
-| `start.ps1` | Starts each model on 127.0.0.1, ports 8001–8005, opens `frontend/index.html`, and waits until every model reports ready. |
-| `stop.cmd` | Double-click to stop the five models and close their windows. It runs `start.ps1 -Stop`. |
+| `start.cmd` | Double-click to start the six models and open the page. It runs `start.ps1`. |
+| `start.ps1` | Starts each model on 127.0.0.1, ports 8001–8006, opens `frontend/index.html`, and waits until every model reports ready. |
+| `stop.cmd` | Double-click to stop the six models and close their windows. It runs `start.ps1 -Stop`. |
 | `check.cmd` | Double-click, with the models running, to check each one against its sample. It runs `check.ps1`. |
 | `check.ps1` | Sends each sample in `samples/` to its model and compares the label and score with [samples/README.md](samples/README.md) (scores may differ by up to 0.01). Prints PASS or FAIL per model. |
 
@@ -44,6 +44,7 @@ Each model's own README says exactly what its input must look like, what makes a
 | ASD · Gait · pace | 8003 | A walking video, the web capture app's folder (`raw_capture.json`), or a MediaPipe pose array (`.npy`). One person, whole body in view, at least 5 s, recorded at 30–60 fps. | [asd/gait-pace](asd/gait-pace/README.md) |
 | ASD · Gait · skeletal | 8004 | A Kinect-style skeleton CSV: a time stamp plus 25 joints × (x, y, z) in metres, one row per frame, several seconds of walking | [asd/gait-skeletal](asd/gait-skeletal/README.md) |
 | ASD · Eye tracking | 8005 | One eye-tracker session CSV per participant, one row per gaze sample, with the required columns (gaze, pupils, blinks, head pose, trials) | [asd/eye](asd/eye/README.md) |
+| ASD · MRI | 8006 | A 4D resting-state BOLD NIfTI (`.nii`/`.nii.gz`, at least 55 frames) plus the 185 structural measures of the same visit (JSON, or FreeSurfer 5.1's three stats files), with age, sex and site. Or a prepared case JSON | [asd/mri](asd/mri/README.md) |
 | Schizophrenia · Eye tracking | 8002 | 59 eye-movement measures that are already computed, as JSON (not a raw recording) | [schizophrenia/schizoeye](schizophrenia/schizoeye/README.md) |
 | Depression · Speech | 8001 | An interview transcript (JSON turns, or typed in the page). Optionally audio of the participant: WAV, FLAC, OGG or MP3, 30 s or more per clip. | [depression/speech](depression/speech/README.md) |
 
@@ -51,24 +52,25 @@ Each model's own README says exactly what its input must look like, what makes a
 
 **If a model shows *Unreachable* or *Error* in the page,** open its minimized window (titled with its name and port) to see the message. Or run `start.cmd` again: it starts only the models that are not running.
 
-Each model folder has three files:
-- `app.py` is a FastAPI server.
+Each model folder has four files:
+- `minds_model.py` is the model: loading it and scoring an input. The DGX images (`dgx/`) use the same file.
+- `app.py` is a FastAPI server around it.
 - `Dockerfile` builds it.
 - `README.md` says what input the model takes, what it needs to run, and how to run it on its own.
 
 The weights are not in the image. They are mounted read-only at `/models`. The one exception is `asd/eye`: its model is 200 KB, so it is built into the image.
 
 ```
-asd/gait-pace/           app.py  Dockerfile
-asd/gait-skeletal/       app.py  Dockerfile
-asd/eye/                 app.py  Dockerfile, plus the model's own inference.py, feature_engineering.py, report.py, frozen_model.joblib
-asd/mri/                 (placeholder, see its README)
-schizophrenia/schizoeye/ app.py  Dockerfile
+asd/gait-pace/           minds_model.py  app.py  Dockerfile
+asd/gait-skeletal/       minds_model.py  app.py  Dockerfile
+asd/eye/                 minds_model.py  app.py  Dockerfile, plus the model's own inference.py, feature_engineering.py, report.py, frozen_model.joblib
+asd/mri/                 minds_model.py  app.py  Dockerfile  requirements.txt (its own environment), plus the model zip
+schizophrenia/schizoeye/ minds_model.py  app.py  Dockerfile
 schizophrenia/eeg/       (placeholder)
-depression/speech/       app.py  Dockerfile
+depression/speech/       minds_model.py  app.py  Dockerfile
 frontend/index.html      the whole UI: one file, no build step, light and dark theme
 deploy/                  nginx.conf, docker-compose.yml, k8s.yaml
-docs/                    gait-pace-roadmap.md
+dgx/                     one image per model in the DGX sample-project format: Flask api.py, its own conda env (see dgx/README.md)
 archive/colab-notebooks/ the original notebooks, untouched
 ```
 
@@ -90,17 +92,18 @@ One folder per model. The folder is mounted at `/models` in that model's contain
 1. Install [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Git](https://git-scm.com/download/win).
 2. Clone this repository anywhere, for example `git clone <repo URL> C:\diag-models`.
 3. Double-click `setup.cmd`. It needs an internet connection and about 4 GB of disk, and takes 10–20 minutes. It fills a runtime folder, `%USERPROFILE%\diag-runtime` (set `DIAG_RUNTIME` to put it elsewhere), with:
-   - one Python environment for all five models (`requirements.txt`, plus MediaPipe from `requirements-video.txt` for video upload in gait-pace; that file explains why it is separate);
+   - one Python environment for five of the models (`requirements-libraries.txt`, plus MediaPipe from `requirements-video.txt` for video upload in gait-pace; that file explains why it is separate);
    - PACE-ASD v1.2.0 and MS-G3D, the two public code bases the gait models need;
    - the depression weights, unzipped from `depression/depression_models_colab.zip`;
-   - Bio_ClinicalBERT from Hugging Face.
+   - Bio_ClinicalBERT from Hugging Face;
+   - the MRI model's own Python environment (`asd/mri/requirements.txt`: it needs scikit-learn 1.9.1, the others 1.6.1), its package unzipped from `asd/mri/`, and the AAL brain atlas.
 
    Keep the runtime folder out of OneDrive: the Python environment alone is over 2 GB. Running `setup.cmd` again skips the steps already done.
 
 **Check it works:** `samples/` has one made-up input per model, and its README lists the result each one gave on the reference laptop.
 
 **Run:** double-click `start.cmd`.
-- It starts the five servers on 127.0.0.1:8001–8005, each in a minimized window, and opens `frontend/index.html`.
+- It starts the six servers on 127.0.0.1:8001–8006, each in a minimized window, and opens `frontend/index.html`.
 - The first launch takes about 2–3 minutes; depression is the slowest to load.
 - `stop.cmd` stops the servers. Closing a server's window stops just that one.
 - SchizoEye and gait-skeletal load their weights from `weights/` in this repository; the paths are at the top of `start.ps1`.
@@ -119,7 +122,7 @@ $env:WEIGHTS="D:\weights"; docker compose -f deploy/docker-compose.yml up --buil
 ```
 
 **Kubernetes.** See the header of `deploy/k8s.yaml`. In short:
-1. Push the five images.
+1. Push the six images.
 2. Put the weights on the `model-weights` volume.
 3. Run `kubectl apply`.
 4. Create two ConfigMaps from `deploy/nginx.conf` and `frontend/index.html`.
@@ -170,15 +173,17 @@ Errors use plain HTTP codes:
 | 503 | model not loaded yet |
 | 500 | anything else |
 
-## Adding MRI or EEG
+## Adding EEG (or another model)
 
-1. In `asd/mri/` (or `schizophrenia/eeg/`), write `app.py`: copy the top block (the plumbing) from any existing `app.py`, then replace the model section and the predict route. Keep `/livez`, `/health` and `/hub/info`.
+MRI was added this way.
+
+1. In `schizophrenia/eeg/`, write `app.py`: copy the top block (the plumbing) from any existing `app.py`, then replace the model section and the predict route. Keep `/livez`, `/health` and `/hub/info`.
 2. Write a `Dockerfile` modelled on the nearest one (torch for imaging models).
 3. Add these entries, using the gait-pace entries as the template:
    - one `location` block in `deploy/nginx.conf`;
    - one service in `deploy/docker-compose.yml`;
    - one Deployment, Service and HPA in `deploy/k8s.yaml`.
-4. In `frontend/index.html`, the registry at the top already lists `asd_mri` and `schizo_eeg` as `soon`. Remove `soon`, set `prefix`, and add a `build` function (copy the closest view).
+4. In `frontend/index.html`, the registry at the top already lists `schizo_eeg` as `soon`. Remove `soon`, set `prefix`, and add a `build` function (copy the closest view).
 
 ## Gait-pace inputs (release engine)
 
@@ -242,11 +247,12 @@ The model was tested on 12 held-out sessions (6 ASD, 6 TD): AUC 1.00, sensitivit
 | Depression | Real artifacts from the zip | Matches the notebook output. But the text half returns 0.057 for every transcript tried, because several text features fall far outside the training range; results currently rest on the audio half (see `samples/README.md`) |
 | SchizoEye | Real weights, the server's `/sample` | Runs; the notebook has no saved output to compare |
 | Gait-skeletal | Real weights, synthetic skeleton CSV | Runs; the `kinetiq_hc` stream is off (its XGBoost file is missing) |
-| Eye tracking (GazeTrack) | Real model, synthetic session | Runs; the synthetic session is correctly refused as out of range. No real session tested yet |
+| Eye tracking (GazeTrack) | Real model, synthetic session | Runs: NO REFER, score 0.298, all features within range. No real session tested yet |
+| MRI (Fusion 0.7664) | Real weights (SHA-256 checked), the package's synthetic demo case | TD, P(ASD) 0.488. A synthetic BOLD scan ran 14 minutes without error but did not finish on a laptop with 1 GB free RAM (it needs about 3 GB); no real scan tested yet |
 
 Not run yet:
 - the legacy PACE engine;
-- the Docker builds;
+- the Docker builds, including the DGX images in `dgx/` (their APIs are tested here without Docker);
 - the Kubernetes manifests.
 
 These models are research tools. Their scores are not diagnoses.

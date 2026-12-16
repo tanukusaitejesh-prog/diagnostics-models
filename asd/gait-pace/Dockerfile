@@ -18,7 +18,7 @@ RUN pip install "numpy==1.26.4" "scipy==1.11.4" "scikit-learn==1.3.2" "pandas==2
         "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart
 
 WORKDIR /app
-COPY app.py .
+COPY app.py minds_model.py ./
 RUN useradd --create-home --uid 1000 app
 USER app
 ENV MODEL_DIR=/models PORT=8000 MPLCONFIGDIR=/tmp/mpl

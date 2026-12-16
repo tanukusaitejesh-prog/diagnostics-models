@@ -1,4 +1,4 @@
-# Pose extraction from video for gait-pace. Install with --no-deps after requirements.txt (setup.ps1 does this).
+# Pose extraction from video for gait-pace. Install with --no-deps after requirements-libraries.txt (setup.ps1 does this).
 #
 # Why separate: PACE calls mp.solutions.pose, which MediaPipe removed in 0.10.30. The last versions that have it
 # (0.10.18-0.10.21) declare numpy<2, but the depression pickles need numpy 2. MediaPipe 0.10.21 runs on numpy 2

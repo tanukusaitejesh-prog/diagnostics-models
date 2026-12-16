@@ -1,0 +1,6 @@
+__pycache__
+*.pyc
+src/data/input/*
+!src/data/input/.gitkeep
+sample
+README.md

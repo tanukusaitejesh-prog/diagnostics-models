@@ -13,6 +13,9 @@ schizophrenia/schizoeye/sample_input/
 weights/depression-speech/
 weights/gait-pace/
 
+# DGX build folders that dgx/prepare.ps1 assembles (code plus copies of the checkpoints)
+dgx/build/
+
 # Editor and OS files
 .vscode/
 .idea/
