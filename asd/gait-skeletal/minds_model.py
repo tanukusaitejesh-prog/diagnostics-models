@@ -1,4 +1,5 @@
-"""Gait (skeletal) model: Explainable-ASD-Gait (angular MS-G3D + biomechanics) on Kinect skeletons.
+"""Gait (skeletal) model: Explainable-ASD-Gait (angular MS-G3D + biomechanics) on Kinect skeletons,
+or on a walking video turned into the same skeleton by MediaPipe Pose.
 
 The model code, without a web server. app.py (FastAPI, this folder) and the DGX image (dgx/gait-skeletal, Flask)
 both import it, so the two serve the same model. Load once with load_model(); the functions below are not
@@ -16,6 +17,9 @@ from pathlib import Path
 import numpy as np
 
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "/models"))
+CSV_SUFFIXES = {".csv", ".txt"}
+VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}   # the backend's own VIDEO_EXTS
+MIN_DETECTION_RATE = 0.60   # the backend's /api/analyze rejects videos with a person in fewer frames
 
 M: dict = {}
 
@@ -99,6 +103,36 @@ def _timestamps_usable(path: str) -> bool:
 
     t = [x for x in (to_sec(v) for v in column) if x is not None]
     return len(t) >= 2 and bool(np.any(np.diff(t) > 0))
+
+
+def video_supported() -> bool:
+    """Video input needs OpenCV and MediaPipe (the same install gait-pace uses for video)."""
+    try:
+        import cv2  # noqa: F401
+        import mediapipe  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def run_skeletal_video(path: str) -> dict:
+    """A walking video: MediaPipe Pose -> the same 25-joint Kinect-style skeleton the CSVs hold
+    (backend/video_pose.py), then the same report as a CSV, as the backend's own /api/analyze does.
+    The frame rate is the video's own. The authors note real phone-video accuracy is unmeasured."""
+    if not video_supported():
+        raise ValueError("Video input needs MediaPipe, which is not installed here. Send a skeleton CSV, "
+                         "or install it (setup.cmd does).")
+    from backend.video_pose import extract_skeleton_full_from_video
+    raw_full, fps, meta = extract_skeleton_full_from_video(path)
+    det = float(meta.get("detection_rate", 1.0))
+    if det < MIN_DETECTION_RATE:
+        raise ValueError(f"A person was found in only {det:.0%} of the frames (at least {MIN_DETECTION_RATE:.0%} "
+                         "needed). Use a clearer video: one person, whole body in view.")
+    out = _fields(M["predictor"].analyze_report(raw_full, fps=fps, source_kind="video",
+                                                detection_rate=det, fuse=True))
+    out["input"] = {"frames": int(len(raw_full)), "fps": round(float(fps), 2), "fps_source": "video",
+                    "video_frames": meta.get("total_frames"), "pose_detection_rate": det}
+    return out
 
 
 def run_skeletal(path: str, fps: float) -> dict:

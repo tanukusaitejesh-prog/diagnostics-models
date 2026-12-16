@@ -7,9 +7,9 @@ WORKDIR /usr/src/app
 # No interactive prompts from apt (tzdata would otherwise ask for a time zone and stop the build).
 ARG DEBIAN_FRONTEND=noninteractive
 
-# libgomp1: the OpenMP runtime XGBoost / LightGBM load.
+# libgomp1: OpenMP for XGBoost / LightGBM. libgl1, libglib2.0-0: OpenCV and MediaPipe (video input).
 RUN apt-get update &&\
-        apt-get install -y tzdata libgomp1 && \
+        apt-get install -y tzdata libgomp1 libgl1 libglib2.0-0 && \
         ln -snf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime &&  \
         echo "Asia/Kolkata" > /etc/timezone && \
         apt-get clean && \

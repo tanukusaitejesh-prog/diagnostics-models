@@ -1,6 +1,6 @@
 # Gait · skeletal (Explainable-ASD-Gait)
 
-Scores a walk recorded as a 3-D skeleton (25 joints, Kinect style) for movement patterns linked to ASD. It explains the result by body region and kinematic marker. It combines a graph network over joint angles (MS-G3D) with hand-crafted biomechanics. It is a research tool, and its score is not a diagnosis.
+Scores a walk recorded as a 3-D skeleton (25 joints, Kinect style), or filmed as a video, for movement patterns linked to ASD. It explains the result by body region and kinematic marker. It combines a graph network over joint angles (MS-G3D) with hand-crafted biomechanics. It is a research tool, and its score is not a diagnosis.
 
 | | |
 |---|---|
@@ -24,16 +24,25 @@ timestamp,SpineBase_x,SpineBase_y,SpineBase_z,SpineMid_x, … ,ThumbRight_z
 00:00:00:033,0.0006,0.6389,4.1682,0.0033, … 
 ```
 
+**Or a walking video** (`.mp4`, `.mov`, `.avi`, `.mkv`, `.webm` or `.m4v`). MediaPipe Pose finds the body in each frame and the model's own code (`backend/video_pose.py`) turns it into the same 25-joint skeleton, with the joint mapping the training CSVs were made with. The rest is the same as for a CSV.
+
+- One person walking, the whole body in view, for several seconds.
+- The frame rate is the video's own. Long videos are sampled down to 600 frames.
+- A person must be found in at least 60% of the frames, otherwise the request is refused with a message saying so.
+- Pose extraction runs on the CPU first, so a video takes longer than a CSV.
+- The model's authors note that its accuracy on real phone videos is unmeasured: treat a video result as indicative.
+- Not yet tested here with a real walking video; a blank video is refused correctly ("No pose detected").
+
 ### Requirements for a good result
 
 - **Several seconds of walking.** The walk is resampled to 30 fps and scored in 1-second windows, one every 0.33 s. The sample is 6 s long, which gives 15 windows. A walk shorter than 1 s is padded out to one window.
 - **Readable time stamps** (`HH:MM:SS:mmm` or `HH:MM:SS.mmm`). They give the frame rate.
   - When they can't be read, 30 fps is assumed. The page has no frame-rate box.
   - With the API, a file without usable time stamps can give its rate in the `fps` field.
-  - The response's `input.fps_source` says where the rate came from: `file`, or `form` (the field or the 30 fps default).
+  - The response's `input.fps_source` says where the rate came from: `file`, `form` (the field or the 30 fps default), or `video`.
 - **A joint at (0, 0, 0) counts as not tracked.** Such gaps are filled in from the neighbouring frames, then the joints are lightly smoothed.
 - **Real recordings.** When a skeleton is unlike the model's reference recordings, `quality.reliable` is `false` and a warning says so. Made-up skeletons, like the sample, get this.
-- Files up to 100 MB.
+- Files up to 200 MB.
 
 ## What it needs to run
 
@@ -42,7 +51,8 @@ timestamp,SpineBase_x,SpineBase_y,SpineBase_z,SpineMid_x, … ,ThumbRight_z
 - **Python packages:**
   - PyTorch 2.6 (CPU);
   - scikit-learn **1.6.1** exactly, because the saved models need it;
-  - XGBoost, LightGBM, CatBoost, interpret-core, pandas and SciPy.
+  - XGBoost, LightGBM, CatBoost, interpret-core, pandas and SciPy;
+  - for video only: MediaPipe and OpenCV, the same install gait-pace uses.
 - **Known gap:** the `kinetiq_hc` stream is off, because its XGBoost file is missing. The result comes from the other streams.
 
 ## Run it
@@ -74,8 +84,8 @@ Expected result: `"prediction": "ASD"` and `"prob_asd": 0.424`, with `"reliable"
 
 | Field | Type | Required | Value |
 |---|---|---|---|
-| `file` | file | yes | skeleton CSV (`.csv` or `.txt`), one row per frame, 76 columns: timestamp, then 25 NTU/Kinect joints × (x, y, z) |
-| `fps` | number | no | frame rate (default 30), used only when the time stamps can't be read |
+| `file` | file | yes | skeleton CSV (`.csv` or `.txt`), one row per frame, 76 columns: timestamp, then 25 NTU/Kinect joints × (x, y, z); or a walking video (`.mp4` `.mov` `.avi` `.mkv` `.webm` `.m4v`) |
+| `fps` | number | no | CSV only: frame rate (default 30), used only when the time stamps can't be read |
 
 ```bash
 curl -X POST http://localhost:8004/api/v1/analyze -F "file=@skeleton.csv"
@@ -96,7 +106,7 @@ curl -X POST http://localhost:8004/api/v1/analyze -F "file=@skeleton.csv"
 | `kinematic_findings` | measures furthest from typical, with patient and typical values and a z-score |
 | `timeline` | risk per 1-second window |
 | `quality` | `reliable` and `warnings` |
-| `input` | frames, fps, and whether the fps came from the file or the form |
+| `input` | frames, fps, and whether the fps came from the file, the form or the video; for a video also `video_frames` and `pose_detection_rate` |
 
 Example from a synthetic skeleton CSV, with long lists shortened:
 

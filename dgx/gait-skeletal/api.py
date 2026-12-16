@@ -10,8 +10,9 @@ Inputs (form fields):
   reqId   required. Letters, digits, '-' and '_'.
   file    required. Kinect / NTU 25-joint skeleton CSV (.csv or .txt): 76 columns, a time stamp
           (HH:MM:SS:mmm or HH:MM:SS.mmm) then x, y, z in metres for each of the 25 joints, one row per
-          frame, several seconds of walking.
-  fps     optional, 1-1000. Used only when the time stamps cannot be read; default 30.
+          frame, several seconds of walking. Or a walking video (.mp4 .mov .avi .mkv .webm .m4v): one person,
+          whole body in view; MediaPipe Pose turns it into the same skeleton, at the video's own frame rate.
+  fps     optional, 1-1000. CSV only: used when the time stamps cannot be read; default 30.
 Run:  gunicorn api:app -b 0.0.0.0:5000 --workers=1 --threads=5  --access-logfile -
 The model code is src/minds_model.py, the same file the MINDS FastAPI server (asd/gait-skeletal/app.py) uses.
 Its checkpoints are in src/checkpoints. The model loads in the background when the server starts; /score waits for it.
@@ -143,7 +144,7 @@ def read_inputs(req_id: str) -> dict:
 
 
 def save_inputs(req_id: str) -> dict:
-    return {"file": save_files(req_id, "file", {".csv", ".txt"}, required=True)}
+    return {"file": save_files(req_id, "file", minds_model.CSV_SUFFIXES | minds_model.VIDEO_SUFFIXES, required=True)}
 
 
 def check_fields(fields: dict):
@@ -153,7 +154,11 @@ def check_fields(fields: dict):
 def predict_gait_skeletal(req_id: str) -> dict:
     inputs = read_inputs(req_id)
     with INFER_LOCK:
-        r = minds_model.run_skeletal(inputs["files"]["file"][0], number("fps", 1, 1000, default=30.0))
+        path = inputs["files"]["file"][0]
+        if os.path.splitext(path)[1].lower() in minds_model.VIDEO_SUFFIXES:
+            r = minds_model.run_skeletal_video(path)
+        else:
+            r = minds_model.run_skeletal(path, number("fps", 1, 1000, default=30.0))
     quality = r.get("quality") or {}
     meta = r.get("input_meta") or {}
     stability = r.get("result_stability") or {}

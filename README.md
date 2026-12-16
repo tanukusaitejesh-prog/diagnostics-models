@@ -42,7 +42,7 @@ Each model's own README says exactly what its input must look like, what makes a
 | Model | Port | Give it | Details |
 |---|---|---|---|
 | ASD · Gait · pace | 8003 | A walking video, the web capture app's folder (`raw_capture.json`), or a MediaPipe pose array (`.npy`). One person, whole body in view, at least 5 s, recorded at 30–60 fps. | [asd/gait-pace](asd/gait-pace/README.md) |
-| ASD · Gait · skeletal | 8004 | A Kinect-style skeleton CSV: a time stamp plus 25 joints × (x, y, z) in metres, one row per frame, several seconds of walking | [asd/gait-skeletal](asd/gait-skeletal/README.md) |
+| ASD · Gait · skeletal | 8004 | A Kinect-style skeleton CSV: a time stamp plus 25 joints × (x, y, z) in metres, one row per frame, several seconds of walking; or a walking video (MediaPipe pose) | [asd/gait-skeletal](asd/gait-skeletal/README.md) |
 | ASD · Eye tracking | 8005 | One eye-tracker session CSV per participant, one row per gaze sample, with the required columns (gaze, pupils, blinks, head pose, trials) | [asd/eye](asd/eye/README.md) |
 | ASD · MRI | 8006 | A 4D resting-state BOLD NIfTI (`.nii`/`.nii.gz`, at least 55 frames) plus the 185 structural measures of the same visit (JSON, or FreeSurfer 5.1's three stats files), with age, sex and site. Or a prepared case JSON | [asd/mri](asd/mri/README.md) |
 | Schizophrenia · Eye tracking | 8002 | 59 eye-movement measures that are already computed, as JSON (not a raw recording) | [schizophrenia/schizoeye](schizophrenia/schizoeye/README.md) |
@@ -246,7 +246,7 @@ The model was tested on 12 held-out sessions (6 ASD, 6 TD): AUC 1.00, sensitivit
 | Gait-pace | Real PACE 1.2.0 release, 15 checkpoints | Matches the repository's `expected_output` exactly |
 | Depression | Real artifacts from the zip | Matches the notebook output. But the text half returns 0.057 for every transcript tried, because several text features fall far outside the training range; results currently rest on the audio half (see `samples/README.md`) |
 | SchizoEye | Real weights, the server's `/sample` | Runs; the notebook has no saved output to compare |
-| Gait-skeletal | Real weights, synthetic skeleton CSV | Runs; the `kinetiq_hc` stream is off (its XGBoost file is missing) |
+| Gait-skeletal | Real weights, synthetic skeleton CSV | Runs; the `kinetiq_hc` stream is off (its XGBoost file is missing). Video input added: a blank video is refused correctly; no real walking video tested yet |
 | Eye tracking (GazeTrack) | Real model, synthetic session | Runs: NO REFER, score 0.298, all features within range. No real session tested yet |
 | MRI (Fusion 0.7664) | Real weights (SHA-256 checked), the package's synthetic demo case | TD, P(ASD) 0.488. A synthetic BOLD scan ran 14 minutes without error but did not finish on a laptop with 1 GB free RAM (it needs about 3 GB); no real scan tested yet |
 

@@ -6,11 +6,13 @@ MODEL_DIR is the explainable-asd-gait folder from gait_api_dgx on Drive:
     backend/        inference.py (Predictor), ntu_features.py (parse_skeleton_full), ...
     v40_artifacts/  msg3d_v40.pth, msg3d_angular.pt, asd_gait_*.joblib, clinical_refs/, ...
     ms-g3d/         github.com/kenziyuliu/MS-G3D (the Docker image also ships a copy in /opt/ms-g3d)
-Input: CSV with 76 columns [timestamp, x0,y0,z0 ... x24,y24,z24] = NTU / Kinect 25-joint skeleton.
+Input: CSV with 76 columns [timestamp, x0,y0,z0 ... x24,y24,z24] = NTU / Kinect 25-joint skeleton,
+       or a walking video (.mp4 .mov .avi .mkv .webm .m4v), turned into the same skeleton by MediaPipe Pose
+       (backend/video_pose.py) and scored the same way, at the video's own frame rate.
 
 Run:  MODEL_DIR=/path/to/explainable-asd-gait PORT=8004 python app.py
 Env:  MODEL_DIR (default /models)  PORT (8000)  MSG3D_DIR  ARTIFACT_DIR
-      API_KEYS (comma-separated; empty = open)  CORS_ORIGINS (default *)  MAX_UPLOAD_MB (100)
+      API_KEYS (comma-separated; empty = open)  CORS_ORIGINS (default *)  MAX_UPLOAD_MB (200)
 """
 from __future__ import annotations
 
@@ -42,7 +44,7 @@ VERSION = "2.0.0"
 
 API_KEYS = {k.strip() for k in os.getenv("API_KEYS", "").split(",") if k.strip()}
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
-MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "100")) * 1024 * 1024)
+MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "200")) * 1024 * 1024)   # videos too
 
 STATE = {"status": "loading", "error": None, "load_seconds": None}
 INFER_LOCK = threading.Lock()
@@ -134,7 +136,8 @@ def health():
 # =============================================================================
 # Model code: minds_model.py
 # =============================================================================
-from minds_model import MODEL_DIR, load_model, run_skeletal  # noqa: E402,F401
+from minds_model import (CSV_SUFFIXES, MODEL_DIR, VIDEO_SUFFIXES, load_model, run_skeletal,  # noqa: E402,F401
+                         run_skeletal_video, video_supported)
 
 
 # =============================================================================
@@ -146,26 +149,29 @@ def hub_info():
         "hub_version": 2, "service": SERVICE, "condition": CONDITION, "name": NAME, "version": VERSION,
         "status": STATE["status"], "error": STATE["error"], "requires_api_key": bool(API_KEYS),
         "endpoints": {"predict": "/api/v1/analyze", "health": "/health"},
-        "inputs": {"field": "file", "accept": [".csv", ".txt"], "fps_field": "fps",
-                   "shape": "CSV, 76 columns: timestamp + 25 NTU/Kinect joints x (x, y, z)"},
+        "inputs": {"field": "file", "accept": sorted(CSV_SUFFIXES | (VIDEO_SUFFIXES if video_supported() else set())),
+                   "fps_field": "fps", "video": video_supported(),
+                   "shape": "CSV, 76 columns: timestamp + 25 NTU/Kinect joints x (x, y, z); or a walking video "
+                            "(one person, whole body in view)"},
     }
 
 
 @app.post("/api/v1/analyze", dependencies=[Depends(require_key), Depends(require_ready)])
-def analyze(file: Optional[UploadFile] = File(None, description="NTU 25-joint skeleton CSV"),
+def analyze(file: Optional[UploadFile] = File(None, description="NTU 25-joint skeleton CSV, or a walking video"),
             csv_file: Optional[UploadFile] = File(None, description="Alias used by the old combined API"),
             fps: float = Form(30.0, description="Frame rate, used when the CSV has no usable timestamps")):
     upload = file or csv_file
     if upload is None or not upload.filename:
-        raise HTTPException(400, "Upload a skeleton CSV in the 'file' field.")
+        raise HTTPException(400, "Upload a skeleton CSV or a walking video in the 'file' field.")
     if not 1 <= fps <= 1000:
         raise HTTPException(400, "fps must be between 1 and 1000.")
     folder = tempfile.mkdtemp(prefix="skel_")
     try:
-        path = save_upload(upload, folder, "input", {".csv", ".txt"}, ".csv")
+        path = save_upload(upload, folder, "input", CSV_SUFFIXES | VIDEO_SUFFIXES, ".csv")
+        is_video = Path(path).suffix.lower() in VIDEO_SUFFIXES
         t0 = time.time()
         with INFER_LOCK:
-            result = run_skeletal(path, fps)
+            result = run_skeletal_video(path) if is_video else run_skeletal(path, fps)
         result["seconds"] = round(time.time() - t0, 2)
         result["file"] = upload.filename
         return jsonable(result)

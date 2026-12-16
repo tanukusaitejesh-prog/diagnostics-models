@@ -1077,9 +1077,11 @@
     let file = null;
     const result = resultPane(id);
     const meta = h('div', {});
-    const dz = dropzone({ accept: '.csv,.txt', label: 'Skeleton CSV: timestamp + 25 joints × (x, y, z)', onFile: f => { file = f; describe(); } });
+    const SKEL_VIDEO = /\.(mp4|mov|avi|mkv|webm|m4v)$/i;
+    const dz = dropzone({ accept: '.csv,.txt,.mp4,.mov,.avi,.mkv,.webm,.m4v', label: 'Skeleton CSV (timestamp + 25 joints × x, y, z), or a walking video', onFile: f => { file = f; describe(); } });
     async function describe() {
       meta.replaceChildren(); if (!file) return;
+      if (SKEL_VIDEO.test(file.name)) { meta.append(h('p', { class: 'hint' }, 'Video: the pose is extracted on the server first, which takes longer than a CSV.')); return; }
       const text = await file.slice(0, Math.min(file.size, 4 * 1024 * 1024)).text();
       const lines = text.split(/\r?\n/).filter(l => l.trim());
       if (!lines.length) return;
@@ -1090,13 +1092,13 @@
     const runBtn = h('button', { class: 'btn primary' }, 'Analyze');
     const runStatus = h('span', { class: 'status-text' });
     runBtn.addEventListener('click', () => {
-      if (!file) { result.show(notice('idle', 'Choose a skeleton CSV first.')); return; }
+      if (!file) { result.show(notice('idle', 'Choose a skeleton CSV or a walking video first.')); return; }
       const fd = new FormData(); fd.append('file', file, file.name);
       result.run(runBtn, runStatus, () => api(id, endpoint(id, 'predict', '/api/v1/analyze'), { method: 'POST', body: fd, timeout: 600000 }), renderSkeletal);
     });
     const input = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Recording')),
       dz.el, meta,
-      h('p', { class: 'hint' }, 'NTU / Kinect 25-joint skeleton, one row per frame. The frame rate is read from the time stamps (30 fps if they can’t be read).'),
+      h('p', { class: 'hint' }, 'CSV: NTU / Kinect 25-joint skeleton, one row per frame; the frame rate is read from the time stamps (30 fps if they can’t be read). Video: one person walking, whole body in view, a few seconds; MediaPipe turns it into the same skeleton.'),
       h('div', { class: 'actions' }, runBtn, runStatus));
     return { el: shell(id, input, result.el) };
   }
@@ -1130,7 +1132,8 @@
 
     const im = r.input_meta || {}, rs = r.result_stability || {};
     out.push(section('Details', '', kv([['Decision mode', r.decision_mode], ['Frames', r.input && r.input.frames],
-      ['Frame rate', r.input ? `${fix(r.input.fps, 1)} fps (${r.input.fps_source === 'file' ? 'from timestamps' : 'assumed'})` : null],
+      ['Frame rate', r.input ? `${fix(r.input.fps, 1)} fps (${r.input.fps_source === 'file' ? 'from timestamps' : r.input.fps_source === 'video' ? 'from the video' : 'assumed'})` : null],
+      ['Pose found in', r.input && r.input.pose_detection_rate != null ? `${pct(r.input.pose_detection_rate, 0)} of video frames` : null],
       ['Windows analysed', im.windows_analyzed], ['Out-of-distribution score', im.ood_score], ['Result consistency', rs.consistency],
       ['File', r.file], ['Time', r.seconds != null ? r.seconds + ' s' : null]])));
     out.push(rawJson(r));

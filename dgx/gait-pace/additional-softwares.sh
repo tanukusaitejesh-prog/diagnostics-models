@@ -16,7 +16,7 @@ TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu124}"
 echo "Installing PyTorch from $TORCH_INDEX..."
 pip install --no-cache-dir torch==2.6.0 --index-url "$TORCH_INDEX"
 
-# MediaPipe: pose extraction from video. PACE calls mp.solutions.pose, which MediaPipe removed in 0.10.30;
+# MediaPipe: pose extraction from video. PACE and the skeletal model's video path call mp.solutions.pose, which MediaPipe removed in 0.10.30;
 # 0.10.21 is among the last versions with it and declares numpy<2, but runs on numpy 2 (environment.yaml pins the
 # tested 2.5.2), so it is installed without its dependency check, the same as on the MINDS laptops. Its own
 # dependencies are listed here instead; jax, jaxlib and sounddevice are left out (the pose solution does not use them).

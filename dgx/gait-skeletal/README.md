@@ -30,8 +30,8 @@ In the MINDS repository, `dgx/prepare.ps1` assembles this folder from `dgx/gait-
 | Field | | |
 |---|---|---|
 | `reqId` | required | Request id: letters, digits, `-`, `_`; at most 64. Unique per request. |
-| `file` | file, required | Kinect / NTU 25-joint skeleton CSV (`.csv` or `.txt`): 76 columns, a time stamp (`HH:MM:SS:mmm` or `HH:MM:SS.mmm`) then x, y, z in metres for each of the 25 joints; one row per frame, several seconds of walking. |
-| `fps` | number, optional | 1–1000. Used only when the time stamps cannot be read; default 30. |
+| `file` | file, required | Kinect / NTU 25-joint skeleton CSV (`.csv` or `.txt`): 76 columns, a time stamp (`HH:MM:SS:mmm` or `HH:MM:SS.mmm`) then x, y, z in metres for each of the 25 joints; one row per frame, several seconds of walking. Or a walking video (`.mp4` `.mov` `.avi` `.mkv` `.webm` `.m4v`): one person, whole body in view; MediaPipe Pose turns it into the same skeleton, at the video's own frame rate. The video must show a person in at least 60% of its frames. Video accuracy is unmeasured by the model's authors. |
+| `fps` | number, optional | 1–1000. CSV only: used when the time stamps cannot be read; default 30. |
 
 ## Output
 
@@ -46,7 +46,7 @@ In the MINDS repository, `dgx/prepare.ps1` assembles this folder from `dgx/gait-
 | `flagged_asymmetry` | Left-right joint pairs with reduced coordination, `; `-separated |
 | `reliable`, `quality_warnings`, `ood_score` | The model's own check of how close the input is to its training data |
 | `windows_analyzed`, `result_consistency` | Windows scored, and how stable the result was across them |
-| `frames`, `fps`, `fps_source` | Frames read; frame rate used, and whether it came from the `file`'s time stamps or the `form` |
+| `frames`, `fps`, `fps_source` | Frames read; frame rate used, and where it came from: the `file`'s time stamps, the `form`, or the `video` |
 | `decision_mode` | How the streams were combined (`fusion`) |
 
 On a problem, `500 {"message": "Inference failed", "error": "..."}`. The error says what to change, for example

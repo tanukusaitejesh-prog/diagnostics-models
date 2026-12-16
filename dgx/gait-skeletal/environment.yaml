@@ -24,3 +24,4 @@ dependencies:
       - interpret-core==0.7.8
       - matplotlib==3.10.7
       - tqdm==4.67.1
+      - opencv-contrib-python==4.11.0.86   # video reading; MediaPipe needs this build
